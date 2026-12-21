@@ -1,0 +1,11 @@
+# Supabase CLI settings for this project (used by `supabase functions deploy`).
+[functions.pay-start]
+verify_jwt = true
+[functions.pay-status]
+verify_jwt = true
+# PayChangu calls this one without a Supabase login; it proves who it is with a signature instead.
+[functions.paychangu-webhook]
+verify_jwt = false
+# Pictures are loaded by <img> tags, which cannot send a login.
+[functions.img]
+verify_jwt = false

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 480" width="400" height="480">
+  <defs>
+    <mask id="negative-space-cutout">
+      
+      <rect width="400" height="480" fill="white" />
+      
+      
+      <circle cx="136" cy="148" r="13" fill="black" />
+      <circle cx="264" cy="148" r="13" fill="black" />
+      
+      
+      <polygon points="200,192 292,226 200,256 108,226" fill="black" />
+      
+      <path d="M 155,245 Q 200,263 245,245 L 245,263 Q 200,250 155,263 Z" fill="black" />
+      
+      <line x1="274" y1="232" x2="274" y2="272" stroke="black" stroke-width="4.5" stroke-linecap="round" />
+      <polygon points="274,270 268,292 280,292" fill="black" />
+      
+      
+      <rect x="148" y="272" width="104" height="12" rx="3" fill="black" />
+      
+      
+      <rect x="155" y="284" width="90" height="72" fill="black" />
+      
+      
+      <rect x="144" y="366" width="112" height="13" rx="3" fill="black" />
+      
+      
+      <rect x="152" y="379" width="96" height="65" fill="black" />
+    </mask>
+  </defs>
+
+  
+  <g fill="#0B2545">
+    
+    <path d="M 136,148 L 136,88 A 64,64 0 0 1 264,88 L 264,148" fill="none" stroke="#0B2545" stroke-width="18" stroke-linecap="round" />
+    
+    
+    <path d="M 76,136 Q 76,120 92,120 L 308,120 Q 324,120 324,136 L 344,418 Q 346,440 324,440 L 76,440 Q 54,440 56,418 Z" mask="url(#negative-space-cutout)" />
+    
+    
+    <circle cx="200" cy="319" r="28" />
+    
+    
+    <path d="M 181,442 L 181,412 A 19,19 0 0 1 219,412 L 219,442 Z" />
+  </g>
+
+  
+  <polyline points="200,303 200,320 211,328" fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

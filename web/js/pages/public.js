@@ -1,0 +1,243 @@
+import { setTitle } from "../ui.js";
+// Pages anyone can open, plus sign-in, becoming a seller, and paying.
+import { rpc, fn, imgUrl, state, signInWithGoogle, uploadPicture, loadMe, SITE_NAME } from "../api.js";
+import { html, raw, icon, money, esc, date, CONDITIONS, toast, on, busy, formData, nav, plural, badge, label, confirmDialog } from "../ui.js";
+import { productCard, verifiedBadge, storeMark, thumb, empty, pageHeader, alertBox } from "../components.js";
+
+const RECENT_KEY = "campus.recent";
+export const recentIds = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch { return []; } };
+const rememberViewed = (id) => { try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 20))); } catch { /* private mode */ } };
+
+async function home({ main }) {
+  setTitle("Buy and sell on campus");
+  const d = await rpc("api_home");
+  const cats = d.categories;
+  main.innerHTML = html`
+<section class="hero"><div class="container"><div class="hero__grid"><div>
+  <p class="eyebrow">Student-run stores</p><h1>Buy and sell on campus, with people nearby.</h1>
+  <p class="hero__lead">Textbooks, electronics, furniture and more from stores run by students. Search the marketplace, compare listings and meet on campus.</p>
+  <form class="search-bar search-bar--lg" role="search" data-search><label class="visually-hidden" for="home-q">Search the marketplace</label>
+    <div class="search-field">${icon("search", 18)}<input class="input" id="home-q" type="search" name="q" placeholder="Search textbooks, laptops, desks" maxlength="100"></div>
+    <button class="btn btn--lg" type="submit">Search</button></form>
+  <div class="quick-links" aria-label="Popular categories">${cats.slice(0, 5).map((c) => html`<a class="chip" href="#/marketplace?category=${c.slug}">${c.name}</a>`)}</div></div>
+  <aside class="hero__panel" aria-label="Newest listings"><div class="hero__panel-head"><h2 style="font-size:var(--text-base);margin:0">Just listed</h2><a class="btn btn--ghost btn--sm" href="#/marketplace">View all ${icon("arrow-right", 14, "icon--nudge")}</a></div>
+    <ul class="mini-list">${d.latest.length ? d.latest.slice(0, 4).map((p) => html`<li><a href="#/product/${p.slug}"><span class="thumb tone-${p.category.tone}">${thumb(p)}</span>
+      <span><span class="mini-list__title">${p.title}</span><br><span class="mini-list__meta">${p.store.name}</span></span><span class="price" style="font-size:var(--text-base)">${money(p.price)}</span></a></li>`) : html`<li class="muted">No listings yet.</li>`}</ul></aside></div>
+  <div class="stats"><div class="stat"><strong>${d.stats.listings}</strong><span>Active listings</span></div><div class="stat"><strong>${d.stats.stores}</strong><span>Student stores</span></div><div class="stat"><strong>${cats.length}</strong><span>Categories</span></div></div>
+</div></section>
+<section class="band"><div class="container"><div class="section-head"><div><h2>Browse by category</h2><p>Jump straight to what you need.</p></div></div>
+  <div class="category-grid">${cats.map((c) => html`<a class="category-tile tone-${c.tone}" href="#/marketplace?category=${c.slug}"><span class="category-tile__icon">${icon(c.icon, 20)}</span><span><strong>${c.name}</strong><span>${plural(c.count, "listing")}</span></span></a>`)}</div></div></section>
+${d.boosted.length ? html`<section class="band" aria-label="Sponsored listings"><div class="container"><div class="section-head"><div><h2>Sponsored listings</h2><p>Promoted by their sellers. Paid placement.</p></div></div>
+  <div class="product-grid">${d.boosted.map((p) => productCard(p, true))}</div></div></section>` : ""}
+<section class="band"><div class="container"><div class="section-head"><div><h2>Latest listings</h2><p>Fresh from campus stores.</p></div><a class="btn btn--secondary" href="#/marketplace">Browse everything ${icon("arrow-right", 16, "icon--nudge")}</a></div>
+  ${d.latest.length ? html`<div class="product-grid">${d.latest.map((p) => productCard(p))}</div>` : empty("package-open", "No listings yet", "Be the first to open a store and list something.")}</div></section>
+<section class="band"><div class="container"><div class="section-head"><div><h2>How it works</h2></div></div><ol class="steps">
+  <li><h3>Browse</h3><p>Search by keyword or filter by category, condition and price to find what you need.</p></li>
+  <li><h3>Check the store</h3><p>Every listing belongs to a store. Open its page to see what else it sells.</p></li>
+  <li><h3>Meet on campus</h3><p>Arrange a handover in a public campus spot and inspect the item before you pay.</p></li></ol></div></section>
+<section class="band"><div class="container"><div class="cta-card"><div><h2>Have something to sell?</h2><p>Create an account, open a store under your business or brand name, and list your first product.</p></div>
+  ${state.me ? (state.me.role === "seller" ? html`<a class="btn btn--lg" href="#/seller">Go to seller dashboard ${icon("arrow-right", 18, "icon--nudge")}</a>` : html`<a class="btn btn--lg" href="#/sell">Become a seller ${icon("arrow-right", 18, "icon--nudge")}</a>`)
+  : html`<a class="btn btn--lg" href="#/signin?mode=signup">Create an account ${icon("arrow-right", 18, "icon--nudge")}</a>`}</div></div></section>`;
+}
+
+async function marketplace({ main, query }) {
+  setTitle("Marketplace");
+  const cats = await rpc("api_categories");
+  const f = { q: query.q || "", category: query.category || "", condition: query.condition || "", min: query.min || "", max: query.max || "", sort: query.sort || "newest", page: Number(query.page) || 1 };
+  main.innerHTML = html`<section class="page"><div class="container">${pageHeader("Marketplace", "Search listings from student-run stores, then filter by category, condition and price.")}
+  <div class="shop"><details class="filters" open><summary>${icon("sliders-horizontal", 18)} Filters</summary>
+    <form id="filter-form"><div class="field"><label class="label" for="q">Search</label><div class="search-field">${icon("search", 18)}<input class="input" id="q" type="search" name="q" value="${f.q}" placeholder="Books, laptops, desks" autocomplete="off" maxlength="100"></div></div>
+      <fieldset class="filter-group"><legend>Category</legend><label class="radio-row"><input type="radio" name="category" value="" ${raw(f.category ? "" : "checked")}> All categories</label>
+        ${cats.map((c) => html`<label class="radio-row"><input type="radio" name="category" value="${c.slug}" ${raw(f.category === c.slug ? "checked" : "")}> ${c.name}</label>`)}</fieldset>
+      <fieldset class="filter-group"><legend>Condition</legend><label class="radio-row"><input type="radio" name="condition" value="" ${raw(f.condition ? "" : "checked")}> Any condition</label>
+        ${Object.entries(CONDITIONS).map(([v, l]) => html`<label class="radio-row"><input type="radio" name="condition" value="${v}" ${raw(f.condition === v ? "checked" : "")}> ${l}</label>`)}</fieldset>
+      <fieldset class="filter-group"><legend>Price (MK)</legend><div class="price-range"><input class="input" type="number" name="min" min="0" step="1" inputmode="numeric" placeholder="Min" aria-label="Minimum price" value="${f.min}"><input class="input" type="number" name="max" min="0" step="1" inputmode="numeric" placeholder="Max" aria-label="Maximum price" value="${f.max}"></div></fieldset>
+      <button class="btn btn--block" type="submit">Apply filters</button></form></details>
+    <div id="results" aria-live="polite"></div></div></div></section>`;
+  const results = main.querySelector("#results"), form = main.querySelector("#filter-form");
+  const go = (extra = {}) => { const v = { ...formData(form), sort: f.sort, ...extra }; const qs = new URLSearchParams(Object.entries(v).filter(([, x]) => x !== "" && x != null && !(x === "newest") && !(x === 1))); nav("/marketplace" + (qs.toString() ? "?" + qs : "")); };
+  form.addEventListener("submit", (e) => { e.preventDefault(); go({ page: 1 }); });
+  form.addEventListener("change", (e) => { if (e.target.type === "radio") go({ page: 1 }); });
+  results.innerHTML = html`<p class="muted">Loading...</p>`;
+  let r;
+  try { r = await rpc("api_products", { p_q: f.q, p_category: f.category, p_condition: f.condition, p_min: f.min === "" ? null : Number(f.min), p_max: f.max === "" ? null : Number(f.max), p_sort: f.sort, p_page: f.page, p_size: 12 }); }
+  catch (e) { results.innerHTML = alertBox("error", "circle-alert", e.message); return; }
+  results.innerHTML = html`<div class="results-bar"><span class="results-count">${plural(r.total, "listing")}</span>
+    <label class="sort"><span class="visually-hidden">Sort by</span><select class="input" id="sort"><option value="newest" ${raw(f.sort === "newest" ? "selected" : "")}>Newest first</option><option value="price_asc" ${raw(f.sort === "price_asc" ? "selected" : "")}>Price: low to high</option><option value="price_desc" ${raw(f.sort === "price_desc" ? "selected" : "")}>Price: high to low</option></select></label></div>
+    ${r.boosted.length && f.page === 1 ? html`<div class="sponsored"><span class="sponsored__label">Sponsored</span><div class="product-grid">${r.boosted.map((p) => productCard(p, true))}</div></div>` : ""}
+    ${r.items.length ? html`<div class="product-grid">${r.items.map((p) => productCard(p))}</div>` : empty("search-x", "No listings match", "Try a different search term, widen the price range or clear a filter.", html`<a class="btn btn--secondary" href="#/marketplace">Clear all filters</a>`)}
+    ${r.pages > 1 ? html`<nav class="pagination" aria-label="Pages">${f.page > 1 ? html`<button class="btn btn--secondary btn--sm" data-page="${f.page - 1}">Previous</button>` : ""}<span>Page ${f.page} of ${r.pages}</span>${f.page < r.pages ? html`<button class="btn btn--secondary btn--sm" data-page="${f.page + 1}">Next</button>` : ""}</nav>` : ""}`;
+  results.querySelector("#sort").addEventListener("change", (e) => { f.sort = e.target.value; go({ page: 1 }); });
+  on(results, "click", "[data-page]", (e, b) => go({ page: Number(b.dataset.page) }));
+}
+
+async function product({ main, params }) {
+  const p = await rpc("api_product", { p_slug: params.slug });
+  if (!p) { main.innerHTML = html`<div class="container page"><h1>Listing not found</h1><p class="muted">It may have been removed or is no longer available.</p><a class="btn" href="#/marketplace">Back to the marketplace</a></div>`; return; }
+  setTitle(p.title); rememberViewed(p.id);
+  const me = state.me, imgs = p.images, token = crypto.randomUUID();
+  const orderBox = p.stock === 0 ? html`<p class="help" style="margin:0">This product is sold out.</p>`
+    : p.is_owner ? html`<p class="help" style="margin:0">This is your listing. <a href="#/seller/products/${p.id}/edit">Edit it</a>.</p>`
+    : p.status !== "active" ? html`<p class="help" style="margin:0">This listing is not published.</p>`
+    : me ? html`<form class="card stack" id="order-form"><h2 class="card__title">Order this item</h2>
+        <div class="field"><label class="label" for="quantity">Quantity</label><input class="input" id="quantity" name="qty" type="number" min="1" max="${p.stock}" value="1" required></div>
+        <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Handover</legend>
+          <label style="display:flex;gap:.5rem;align-items:center"><input type="radio" name="fulfilment" value="collection" checked> Collection${p.store_info.location ? ` (${p.store_info.location})` : ""}</label>
+          <label style="display:flex;gap:.5rem;align-items:center"><input type="radio" name="fulfilment" value="delivery"> Delivery (arranged with the seller)</label></fieldset>
+        <div class="field"><label class="label" for="note">Additional instructions <span class="optional">optional</span></label><textarea class="textarea" id="note" name="note" rows="3" maxlength="500"></textarea></div>
+        <div id="order-error"></div>
+        <button class="btn btn--lg btn--block" type="submit">${icon("shopping-cart", 18)} Place order</button>
+        <p class="help" style="margin:0">Placing an order sends a request to the seller and opens a conversation. It is not a payment: you pay nothing here, and the total is calculated by the server from the current price.</p></form>`
+    : html`<a class="btn btn--lg btn--block" href="#/signin?next=${encodeURIComponent("/product/" + p.slug)}">${icon("shopping-cart", 18)} Sign in to order</a>`;
+  main.innerHTML = html`<section class="page"><div class="container">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="#/marketplace">Marketplace</a>${icon("chevron-right", 14)}<a href="#/marketplace?category=${p.category.slug}">${p.category.name}</a>${icon("chevron-right", 14)}<span aria-current="page">${p.title}</span></nav>
+  <div class="detail"><div class="stack">
+    <div class="thumb thumb--lg tone-${p.category.tone}">${imgs.length ? html`<img src="${imgUrl(imgs[0])}" alt="${p.title}" data-gallery-main fetchpriority="high" decoding="async">` : icon(p.category.icon, 44)}</div>
+    ${imgs.length > 1 ? html`<div class="gallery-thumbs" role="list">${imgs.map((id, i) => html`<button class="gallery-thumb" type="button" role="listitem" data-gallery-src="${imgUrl(id)}" aria-current="${i === 0}" aria-label="Show photo ${i + 1}"><img src="${imgUrl(id, true)}" alt="" loading="lazy"></button>`)}</div>` : ""}</div>
+  <div class="detail__info"><div class="cluster"><span class="badge badge--brand">${p.category.name}</span><span class="badge">${CONDITIONS[p.condition]}</span>
+    ${p.stock > 0 ? html`<span class="badge badge--success">${p.stock} in stock</span>` : html`<span class="badge badge--danger">Sold out</span>`}${p.boosted ? html`<span class="badge badge--brand">Sponsored</span>` : ""}</div>
+    <h1>${p.title}</h1><p class="price price--xl" style="margin:0">${money(p.price)}</p>
+    ${orderBox}
+    ${me && !p.is_owner ? html`<div class="cluster"><button class="btn btn--secondary btn--sm" type="button" data-save aria-pressed="${p.saved}">${icon("heart", 14)} <span>${p.saved ? "Saved" : "Save"}</span></button>
+      <button class="btn btn--ghost btn--sm" type="button" data-report>${icon("flag", 14)} Report this listing</button></div>` : ""}
+    <a class="seller-box" href="#/store/${p.store_info.slug}">${storeMark(p.store_info.name, p.store_info.logo)}<span><strong>${p.store_info.name}${verifiedBadge(p.store_info.verified)}</strong><span>${p.store_info.location || "On campus"}</span></span></a>
+    <div><h2 style="font-size:var(--text-lg)">Description</h2><p class="prose" style="white-space:pre-line">${p.description || "No description."}</p></div>
+    <dl class="facts"><div><dt>Category</dt><dd>${p.category.name}</dd></div><div><dt>Condition</dt><dd>${CONDITIONS[p.condition]}</dd></div><div><dt>Listed</dt><dd>${date(p.created_at)}</dd></div><div><dt>Sold by</dt><dd>${p.store_info.name}${verifiedBadge(p.store_info.verified)}</dd></div></dl>
+    <p class="safety">${icon("shield-check", 18)}<span>Meet in a public campus location, check the item before you pay, and keep payment details private.</span></p></div></div>
+  ${p.related.length ? html`<div class="band" style="margin-top:var(--space-7)"><div class="section-head"><h2>More in ${p.category.name}</h2></div><div class="product-grid">${p.related.map((r) => productCard(r))}</div></div>` : ""}
+  </div></section>`;
+  on(main, "click", "[data-gallery-src]", (e, b) => { main.querySelector("[data-gallery-main]").src = b.dataset.gallerySrc; main.querySelectorAll("[data-gallery-src]").forEach((x) => x.setAttribute("aria-current", String(x === b))); });
+  const form = main.querySelector("#order-form");
+  if (form) form.addEventListener("submit", async (e) => {
+    e.preventDefault(); const d = formData(form), err = main.querySelector("#order-error"); err.innerHTML = "";
+    try {
+      const r = await busy(form.querySelector("button[type=submit]"), () => rpc("api_place_order", { p_product: p.id, p_qty: Number(d.qty), p_fulfilment: d.fulfilment, p_note: d.note || "", p_token: token }));
+      toast("Order placed. The seller has been told.", "success"); nav(`/account/orders/${r.number}`);
+    } catch (x) { err.innerHTML = alertBox("error", "circle-alert", x.message); }
+  });
+  on(main, "click", "[data-save]", async (e, b) => { try { const r = await rpc("api_toggle_saved", { p_product: p.id }); b.setAttribute("aria-pressed", r.saved); b.querySelector("span").textContent = r.saved ? "Saved" : "Save"; toast(r.saved ? "Saved to your list." : "Removed from your saved list.", "success"); } catch (x) { toast(x.message, "error"); } });
+  on(main, "click", "[data-report]", async () => {
+    const d = document.getElementById("dialog");
+    d.innerHTML = html`<form method="dialog" class="stack" id="report-form"><h2 class="card__title">Report this listing</h2>
+      <div class="field"><label class="label" for="r-reason">Reason</label><select class="input" id="r-reason" name="reason"><option value="scam">Looks like a scam</option><option value="prohibited">Prohibited item</option><option value="misleading">Misleading or fake</option><option value="offensive">Offensive</option><option value="other">Something else</option></select></div>
+      <div class="field"><label class="label" for="r-details">Details <span class="optional">optional</span></label><textarea class="textarea" id="r-details" rows="3" maxlength="1000"></textarea></div>
+      <div class="cluster" style="justify-content:flex-end"><button class="btn btn--secondary" value="no" formnovalidate>Cancel</button><button class="btn" value="yes">Send report</button></div></form>`.toString();
+    d.onclose = async () => { if (d.returnValue !== "yes") return; try { await rpc("api_report", { p_kind: "product", p_target: p.id, p_reason: d.querySelector("#r-reason").value, p_details: d.querySelector("#r-details").value }); toast("Thank you. Our team will review this listing.", "success"); } catch (x) { toast(x.message, "error"); } d.returnValue = ""; };
+    d.showModal();
+  });
+}
+
+async function store({ main, params }) {
+  const s = await rpc("api_store", { p_slug: params.slug });
+  if (!s) { main.innerHTML = html`<div class="container page"><h1>Store not found</h1><a class="btn" href="#/marketplace">Back to the marketplace</a></div>`; return; }
+  setTitle(s.name);
+  main.innerHTML = html`<section class="page"><div class="container">
+  <div class="store-hero">${storeMark(s.name, s.logo)}<div><h1 style="margin:0">${s.name}${verifiedBadge(s.verified)}</h1><p class="muted" style="margin:.25rem 0">${s.description}</p>
+    <div class="cluster"><span class="badge">${plural(s.products.length, "listing")}</span>${s.location ? html`<span class="badge">${icon("map-pin", 12)} ${s.location}</span>` : ""}<span class="badge">Open since ${date(s.since)}</span></div></div></div>
+  ${state.me ? html`<p><button class="btn btn--ghost btn--sm" type="button" data-report-store>${icon("flag", 14)} Report this store</button></p>` : ""}
+  <div class="section-head"><h2>Listings</h2></div>
+  ${s.products.length ? html`<div class="product-grid">${s.products.map((p) => productCard(p))}</div>` : empty("package-open", "No listings yet", "This store has not published anything yet.")}</div></section>`;
+  on(main, "click", "[data-report-store]", async () => {
+    const reason = await confirmDialog({ title: "Report this store", body: "Tell us briefly what is wrong. Our team reviews every report.", confirm: "Send report", reason: true });
+    if (!reason) return;
+    try { await rpc("api_report", { p_kind: "store", p_target: s.id, p_reason: "other", p_details: reason }); toast("Thank you. Our team will review this store.", "success"); } catch (x) { toast(x.message, "error"); }
+  });
+}
+
+async function signin({ main, query }) {
+  setTitle(query.mode === "signup" ? "Create your account" : "Sign in");
+  if (state.me) return nav(query.next || "/");
+  const signup = query.mode === "signup";
+  main.innerHTML = html`<section class="page"><div class="container" style="max-width:30rem"><div class="card stack"><div>
+    <p class="eyebrow">${signup ? "Join" : "Welcome back"}</p><h1 style="font-size:var(--text-2xl)">${signup ? "Create your account" : `Sign in to ${SITE_NAME}`}</h1>
+    <p class="muted">${signup ? "Registration uses your Google account. New accounts start as buyers; you can open a store later to sell." : "Continue with the Google account you used to register."}</p></div>
+    <div id="signin-error"></div>
+    <button class="btn btn--secondary btn--lg btn--block" type="button" id="google">
+      <svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.81z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.88-3a7.2 7.2 0 0 1-10.7-3.78H1.4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.36 14.31a7.2 7.2 0 0 1 0-4.62v-3.1H1.4a12 12 0 0 0 0 10.82l3.96-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.43-3.43A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.4 6.59l3.96 3.1A7.15 7.15 0 0 1 12 4.75z"/></svg><span>Continue with Google</span></button>
+    <p class="help" style="margin:0">By continuing you agree to the <a href="#/terms">Terms</a>, the <a href="#/privacy">Privacy Policy</a> and the <a href="#/refunds">Refund Policy</a>.</p>
+    <p class="help" style="margin:0">${icon("lock", 14)} We only receive your name, email address and profile photo from Google. We never see your Google password.</p>
+    <hr style="margin:var(--space-2) 0"><p style="margin:0" class="muted">${signup ? html`Already registered? <a href="#/signin">Sign in</a>` : html`New here? <a href="#/signin?mode=signup">Create an account</a>`}</p></div></div></section>`;
+  main.querySelector("#google").addEventListener("click", (e) => busy(e.currentTarget, async () => { try { await signInWithGoogle(query.next); } catch (x) { main.querySelector("#signin-error").innerHTML = alertBox("error", "circle-alert", x.message); } }));
+}
+
+const legalPage = (name, title) => async ({ main }) => {
+  setTitle(title);
+  const r = await fetch(`legal/${name}.html`); if (!r.ok) throw new Error("Could not load this page.");
+  main.innerHTML = await r.text();
+};
+
+// ---- becoming a seller -------------------------------------------------------------------
+async function sell({ main }) {
+  setTitle("Open a store");
+  const mine = await rpc("api_my_store");
+  if (mine) return nav(mine.status === "pending_payment" && mine.registration_payment ? `/pay/${mine.registration_payment.reference}` : "/seller");
+  main.innerHTML = html`<section class="page"><div class="container"><div class="onboard"><div class="onboard__intro"><p class="eyebrow">Sell on ${SITE_NAME}</p><h1>Open your store</h1>
+    <p class="lead">Every seller has a store under a business or brand name. Choose a name that is yours, add a short description, then pay the one-time registration fee of ${money(500)} to go live.</p>
+    <ul class="check"><li>${icon("badge-check", 18)} A blue verified badge once the fee is confirmed</li><li>${icon("package", 18)} List as many products as you like</li><li>${icon("messages-square", 18)} Chat with buyers about their orders</li></ul></div>
+  <form class="card stack onboard__form" id="store-form" novalidate><h2 class="card__title">Store details</h2>
+    <div class="field"><label class="label" for="name">Business or brand name</label><input class="input" id="name" name="name" maxlength="60" required autocomplete="off"><div class="name-status-wrap" aria-live="polite"><span id="name-status"></span></div></div>
+    <div class="field"><label class="label" for="description">Short description</label><textarea class="textarea" id="description" name="description" rows="3" maxlength="300" required></textarea><p class="help" style="margin:0"><span id="count">0</span>/300 (at least 10)</p></div>
+    <div class="field"><label class="label" for="location">Where on campus <span class="optional">optional</span></label><input class="input" id="location" name="location" maxlength="80" placeholder="e.g. Chancellor College hostels"></div>
+    <div class="field"><span class="label">Logo <span class="optional">optional</span></span><div class="logo-field"><div class="logo-preview" id="logo-preview"></div><div class="logo-field__controls"><label class="btn btn--secondary btn--sm" for="logo">${icon("image-plus", 14)} Choose a picture</label><span class="logo-field__input"><input id="logo" type="file" accept="image/png,image/jpeg,image/webp"></span><span class="help">PNG, JPEG or WebP.</span></div></div></div>
+    <div id="store-error"></div><button class="btn btn--lg" type="submit">Continue to payment ${icon("arrow-right", 18, "icon--nudge")}</button></form></div></div></section>`;
+  const form = main.querySelector("#store-form"), status = main.querySelector("#name-status"); let timer, logoFile = null, nameOk = false;
+  form.name.addEventListener("input", () => {
+    clearTimeout(timer); status.innerHTML = ""; nameOk = false;
+    if (form.name.value.trim().length < 3) return;
+    timer = setTimeout(async () => { try { const r = await rpc("api_check_store_name", { p_name: form.name.value }); nameOk = r.available; status.innerHTML = html`<span class="name-status ${r.available ? "name-status--ok" : "name-status--bad"}">${icon(r.available ? "circle-check" : "circle-x", 14)} ${r.available ? "Available" : "Already taken"}</span>`.toString(); } catch { /* shown on submit */ } }, 400);
+  });
+  form.description.addEventListener("input", () => { main.querySelector("#count").textContent = form.description.value.length; });
+  form.logo.addEventListener("change", () => { logoFile = form.logo.files[0] || null; main.querySelector("#logo-preview").innerHTML = logoFile ? `<img alt="" src="${URL.createObjectURL(logoFile)}">` : ""; });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); const d = formData(form), err = main.querySelector("#store-error"); err.innerHTML = "";
+    try {
+      await busy(form.querySelector("button[type=submit]"), async () => {
+        const logo = logoFile ? await uploadPicture(logoFile, { side: 400, thumb: 128 }) : null;
+        const r = await rpc("api_create_store", { p_name: d.name, p_description: d.description, p_location: d.location || "", p_logo: logo });
+        await loadMe();
+        nav(`/pay/${r.payment}`);
+      });
+    } catch (x) { err.innerHTML = alertBox("error", "circle-alert", x.message); }
+  });
+}
+
+// ---- paying with mobile money (STK push) --------------------------------------------------
+async function pay({ main, params, onLeave }) {
+  setTitle("Pay");
+  const draw = async () => {
+    const p = await rpc("api_payment", { p_reference: params.reference });
+    if (!p) { main.innerHTML = html`<div class="container page"><h1>Payment not found</h1><a class="btn" href="#/">Home</a></div>`; return null; }
+    const what = p.purpose === "store_registration" ? "Store registration fee" : "Product boost";
+    main.innerHTML = html`<section class="page"><div class="container" style="max-width:40rem">${pageHeader(what, "", "Payment")}
+    <div class="card stack"><dl class="facts"><div><dt>Amount</dt><dd>${money(p.amount)} (${p.currency})</dd></div><div><dt>Store</dt><dd>${p.store}</dd></div>${p.product ? html`<div><dt>Product</dt><dd>${p.product}</dd></div>` : ""}<div><dt>Reference</dt><dd>${params.reference}</dd></div><div><dt>Status</dt><dd>${badge(p.status)}</dd></div></dl>
+    ${p.status === "successful" ? html`${alertBox("success", "circle-check", html`Payment confirmed. Thank you.`)}<a class="btn" href="#/seller">${p.purpose === "store_registration" ? "Go to your seller dashboard" : "Back to boosts"}</a>`
+    : p.status === "pending" ? html`
+      ${p.waiting ? alertBox("info", "smartphone", html`<strong>Waiting for your approval.</strong> A prompt was sent to ${p.mobile_masked}. Enter your mobile money PIN on that phone. This page updates by itself.`) : p.mobile_masked ? alertBox("warning", "clock", html`<strong>The prompt has expired.</strong> If you did not approve it, send a new one below. If you already paid, wait a minute.`) : ""}
+      <form class="stack" id="pay-form"><fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Pay with</legend>
+        <label class="radio-row"><input type="radio" name="operator" value="airtel" checked> Airtel Money</label><label class="radio-row"><input type="radio" name="operator" value="tnm"> TNM Mpamba</label></fieldset>
+        <div class="field"><label class="label" for="mobile">Mobile money number</label><input class="input" id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="0991 234 567" required>
+          <p class="help" style="margin:0">You will get a prompt on this phone to enter your PIN. The number can be different from your own.</p></div>
+        <div id="pay-error"></div><button class="btn btn--lg" type="submit">${icon("smartphone", 18)} Pay ${money(p.amount)}</button></form>`
+    : html`<p class="muted" style="margin:0">This payment is ${p.status}. ${p.purpose === "store_registration" ? html`<button class="btn btn--sm" data-retry-pay>Start a new payment</button>` : "Request a new boost from your dashboard."}</p>`}
+    <p class="help" style="margin:0">Payments are non-refundable to the extent the law allows. See the <a href="#/refunds">Refund Policy</a>.</p></div></div></section>`;
+    return p;
+  };
+  let p = await draw(); if (!p) return;
+  let timer = null;
+  const poll = () => { clearTimeout(timer); if (p.status === "pending" && p.waiting) timer = setTimeout(async () => { try { const r = await fn("pay-status", { reference: params.reference }); if (r.status !== "pending") { toast(r.status === "successful" ? "Payment confirmed." : "The payment did not go through.", r.status === "successful" ? "success" : "error"); await refresh(); return; } p = await rpc("api_payment", { p_reference: params.reference }); if (!p.waiting) { await refresh(); return; } } catch { /* keep trying */ } poll(); }, 5000); };
+  const refresh = async () => { p = await draw(); if (p) { poll(); wire(); } };
+  const wire = () => {
+    const form = main.querySelector("#pay-form");
+    if (form) form.addEventListener("submit", async (e) => { e.preventDefault(); const d = formData(form), err = main.querySelector("#pay-error"); err.innerHTML = "";
+      try { await busy(form.querySelector("button[type=submit]"), () => fn("pay-start", { reference: params.reference, mobile: d.mobile, operator: d.operator })); toast("Check your phone and enter your mobile money PIN to approve the payment.", "success"); await refresh(); }
+      catch (x) { err.innerHTML = alertBox("error", "circle-alert", x.message); } });
+    on(main, "click", "[data-retry-pay]", async () => { try { const r = await rpc("api_retry_registration_payment"); nav(`/pay/${r.payment}`); } catch (x) { toast(x.message, "error"); } });
+  };
+  wire(); poll(); onLeave(() => clearTimeout(timer));
+}
+
+export function register(route) {
+  route("/", home); route("/marketplace", marketplace); route("/product/:slug", product); route("/store/:slug", store);
+  route("/signin", signin); route("/terms", legalPage("terms", "Terms of Use")); route("/privacy", legalPage("privacy", "Privacy Policy")); route("/refunds", legalPage("refunds", "Refund Policy"));
+  route("/sell", sell, "auth"); route("/pay/:reference", pay, "auth");
+}

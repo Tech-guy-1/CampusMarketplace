@@ -1,0 +1,16 @@
+/* Additions for the static site. The design itself lives in main.css. */
+.toasts{position:fixed;top:.75rem;right:.75rem;z-index:50;display:grid;gap:.5rem;max-width:min(24rem,calc(100vw - 1.5rem))}
+.toast{box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.dialog{border:1px solid var(--line-200,#ddd);border-radius:12px;padding:1.25rem;max-width:min(30rem,calc(100vw - 2rem));width:100%}
+.dialog::backdrop{background:rgba(0,0,0,.35)}
+.nav.is-open{display:flex}
+.btn[data-loading]{opacity:.7;cursor:progress}
+.btn[data-loading]::after{content:"";width:.9em;height:.9em;margin-left:.5rem;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.gallery-thumb{border:2px solid transparent;padding:0;border-radius:8px;overflow:hidden;background:none;cursor:pointer;width:4.5rem;height:4.5rem}
+.gallery-thumb[aria-current="true"]{border-color:var(--brand-600,#0f766e)}
+.gallery-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.img-row{display:flex;flex-wrap:wrap;gap:.75rem}
+.img-row figure{margin:0;display:grid;gap:.35rem;justify-items:start}
+.img-row img{width:6rem;height:6rem;object-fit:cover;border-radius:8px;border:1px solid var(--line-200,#ddd)}
+.pager-row{display:flex;gap:.75rem;align-items:center;justify-content:space-between}
