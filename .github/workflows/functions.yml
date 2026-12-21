@@ -1,0 +1,22 @@
+name: Publish Supabase functions
+# Runs when you change anything in supabase/functions, or when you press "Run workflow".
+# It needs two GitHub secrets: SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF (see SETUP_GUIDE.md, step 7).
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/functions/**", "supabase/config.toml"]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase functions deploy pay-start --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
+      - run: supabase functions deploy pay-status --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
+      - run: supabase functions deploy paychangu-webhook --no-verify-jwt --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
+      - run: supabase functions deploy img --no-verify-jwt --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
