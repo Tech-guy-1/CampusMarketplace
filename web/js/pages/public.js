@@ -224,6 +224,10 @@ async function pay({ main, params, onLeave }) {
   };
   let p = await draw(); if (!p) return;
   let timer = null;
+  // Reopened the page after sending a prompt (or without a webhook)? Ask PayChangu once what happened.
+  if (p.status === "pending" && p.mobile_masked) {
+    try { const r = await fn("pay-status", { reference: params.reference }); if (r.status !== "pending") p = await draw(); } catch { /* the buttons below still work */ }
+  }
   const poll = () => { clearTimeout(timer); if (p.status === "pending" && p.waiting) timer = setTimeout(async () => { try { const r = await fn("pay-status", { reference: params.reference }); if (r.status !== "pending") { toast(r.status === "successful" ? "Payment confirmed." : "The payment did not go through.", r.status === "successful" ? "success" : "error"); await refresh(); return; } p = await rpc("api_payment", { p_reference: params.reference }); if (!p.waiting) { await refresh(); return; } } catch { /* keep trying */ } poll(); }, 5000); };
   const refresh = async () => { p = await draw(); if (p) { poll(); wire(); } };
   const wire = () => {
