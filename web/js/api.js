@@ -6,12 +6,15 @@ export const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_K
   auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
-export class ApiError extends Error { constructor(message, status) { super(message); this.status = status; } }
+export class ApiError extends Error { constructor(message, status, code = "") { super(message); this.status = status; this.code = code; } }
 
 const FRIENDLY = { 401: "Please sign in to continue.", 403: "You are not allowed to do that.", 429: "You are doing that too quickly. Please wait a moment and try again." };
 
+/** Never wait forever: a request that does not finish in time becomes a clear error. */
+const withTimeout = (promise, ms, what) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new ApiError(`${what} is taking too long. Check your internet connection and try again.`, 504)), ms))]);
+
 export async function rpc(name, args = {}) {
-  const { data, error, status } = await sb.rpc(name, args);
+  const { data, error, status } = await withTimeout(sb.rpc(name, args), name === "api_upload_image" ? 60000 : 25000, "The server");
   if (error) {
     const code = Number(status) || 400;
     const known = error.message && !/^(permission denied|JWT|new row|duplicate key|invalid input)/i.test(error.message);
@@ -22,7 +25,7 @@ export async function rpc(name, args = {}) {
 
 /** Call an Edge Function as the signed-in user. */
 export async function fn(name, body) {
-  const { data, error } = await sb.functions.invoke(name, { body });
+  const { data, error } = await withTimeout(sb.functions.invoke(name, { body }), 40000, "The payment service");
   if (error) {
     let msg = "Something went wrong. Please try again.", status = 500;
     try { const r = error.context; status = r.status; msg = (await r.json()).error || msg; } catch { /* keep default */ }
@@ -70,4 +73,46 @@ export async function signInWithGoogle(next) {
   const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
   if (error) throw new ApiError("Google sign-in is not available right now.", 500);
 }
+// ---- email and password accounts (Supabase Auth). Passwords never touch our code or database: Supabase stores them hashed. ----
+const back = () => location.origin + location.pathname;
+function authError(e) {
+  const m = String(e?.message || ""), status = Number(e?.status) || 400;
+  if (status === 429 || /rate limit|too many|security purposes/i.test(m)) return new ApiError("Too many attempts. Please wait a few minutes and try again.", 429);
+  if (/invalid login credentials/i.test(m)) return new ApiError("The email or password is not correct.", 400);
+  if (/email not confirmed/i.test(m)) return new ApiError("Please verify your email first. Open the link we sent you.", 400, "unconfirmed");
+  if (/already registered|already been registered/i.test(m)) return new ApiError("That email already has an account. Sign in instead.", 400, "exists");
+  if (/password/i.test(m) && /(short|least|weak|characters|should)/i.test(m)) return new ApiError(m, 400);
+  if (/valid email|invalid.*email|email.*invalid/i.test(m)) return new ApiError("Enter a valid email address.", 400);
+  if (/same.*password|different from the old/i.test(m)) return new ApiError("Choose a password you have not used before.", 400);
+  if (/session|jwt|expired|not authenticated|missing/i.test(m)) return new ApiError("This link has expired. Please request a new one.", 401);
+  return new ApiError("Something went wrong. Please try again.", status >= 500 ? status : 500);
+}
+/** Creates an account. Returns {signedIn} when the project does not require email verification, otherwise {verify:true}. */
+export async function signUpWithEmail({ name, email, whatsapp, password, next }) {
+  try { sessionStorage.setItem("campus.next", next || "/"); } catch { /* private mode */ }
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: name, whatsapp }, emailRedirectTo: back() } });
+  if (error) throw authError(error);
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new ApiError("That email already has an account. Sign in instead.", 400, "exists");
+  return data.session ? { signedIn: true } : { verify: true };
+}
+export async function signInWithEmail({ email, password }) {
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw authError(error);
+  await loadMe();
+}
+export async function resendVerification(email) {
+  const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: back() } });
+  if (error) throw authError(error);
+}
+export async function sendPasswordReset(email) {
+  try { sessionStorage.setItem("campus.recovery", String(Date.now())); } catch { /* private mode */ }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: back() });
+  if (error && Number(error.status) !== 400) throw authError(error); // never reveal whether the email has an account
+}
+export async function setNewPassword(password) {
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw authError(error);
+  try { sessionStorage.removeItem("campus.recovery"); } catch { /* ignore */ }
+}
+
 export async function signOut() { await sb.auth.signOut(); state.me = null; }

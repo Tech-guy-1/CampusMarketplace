@@ -46,7 +46,7 @@ language plpgsql security definer set search_path = public as $$
 declare pay payments;
 begin
   insert into payments (reference, user_id, store_id, purpose, product_id, amount, currency)
-  values ('CMP-' || upper(encode(gen_random_bytes(8), 'hex')), p_user, p_store, p_purpose, p_product, p_amount, 'MWK')
+  values ('CMP-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)), p_user, p_store, p_purpose, p_product, p_amount, 'MWK')
   returning * into pay;
   return pay;
 end $$;

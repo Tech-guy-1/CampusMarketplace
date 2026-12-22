@@ -4,6 +4,16 @@ import { header, footer, loading, errorBox, alertBox } from "./components.js";
 import { toast, on, nav, html } from "./ui.js";
 
 const $ = (s) => document.querySelector(s);
+
+// Listen before anything else: the session from an email link is read while the page starts.
+let ready = false;
+sb.auth.onAuthStateChange((event) => {
+  if (event === "PASSWORD_RECOVERY") { try { sessionStorage.removeItem("campus.recovery"); } catch { /* ignore */ } location.hash = "#/reset-password"; }
+  if (ready && (event === "SIGNED_IN" || event === "SIGNED_OUT")) setTimeout(async () => { await loadMe(); render(); }, 0);
+});
+// A link that failed (expired or already used) comes back as #error=... which would break the router.
+let linkError = "";
+if (/^#error/.test(location.hash)) { linkError = new URLSearchParams(location.hash.slice(1)).get("error_description") || "That link is not valid."; history.replaceState(null, "", location.pathname + "#/signin"); }
 const ROUTES = []; // [regex, keys, loader, guard]
 export function route(pattern, loader, guard = "") {
   const keys = []; const re = new RegExp("^" + pattern.replace(/:([a-z]+)/g, (_, k) => (keys.push(k), "([^/]+)")) + "/?$");
@@ -50,19 +60,23 @@ on(document, "click", "[data-retry]", () => render());
 document.addEventListener("submit", (e) => { const f = e.target.closest("[data-search]"); if (f) { e.preventDefault(); nav("/marketplace?q=" + encodeURIComponent(new FormData(f).get("q") || "")); } });
 document.addEventListener("click", (e) => { if (!e.target.closest(".account-menu")) document.querySelectorAll(".account-menu[open]").forEach((d) => d.removeAttribute("open")); if (e.target.closest(".nav a")) $("[data-nav]")?.classList.remove("is-open"); });
 
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => { if (ready) render(); });
 
-const pages = await Promise.all([import("./pages/public.js"), import("./pages/buyer.js"), import("./pages/seller.js"), import("./pages/admin.js")]);
+const pages = await Promise.all([import("./pages/public.js"), import("./pages/auth.js"), import("./pages/buyer.js"), import("./pages/seller.js"), import("./pages/admin.js")]);
 pages.forEach((p) => p.register(route));
 
-// Returning from Google: the session is exchanged automatically (PKCE), then we go where the person was headed.
+// Returning from an email link (verify email, reset password) or from a failed sign-in: tidy the address bar first.
 const url = new URL(location.href);
-const oauthError = url.searchParams.get("error_description");
-if (url.searchParams.has("code") || oauthError) { history.replaceState(null, "", url.pathname + (location.hash || "")); }
+const hadCode = url.searchParams.has("code"), urlError = url.searchParams.get("error_description");
+if (hadCode || urlError) { history.replaceState(null, "", url.pathname + (location.hash || "")); }
 await loadMe();
-if (state.me) { let next = "/"; try { next = sessionStorage.getItem("campus.next") || ""; sessionStorage.removeItem("campus.next"); } catch { /* ignore */ } if (next && url.searchParams.has("code")) location.hash = "#" + next; }
-sb.auth.onAuthStateChange(async (event) => { if (event === "SIGNED_IN" || event === "SIGNED_OUT") { await loadMe(); render(); } });
+if (state.me && hadCode) {
+  let recovering = false, next = "";
+  try { recovering = !!sessionStorage.getItem("campus.recovery"); sessionStorage.removeItem("campus.recovery"); next = sessionStorage.getItem("campus.next") || ""; sessionStorage.removeItem("campus.next"); } catch { /* ignore */ }
+  if (recovering) location.hash = "#/reset-password"; else if (next) location.hash = "#" + next;
+}
+ready = true;
 await render();
-if (oauthError) toast("Google sign-in was cancelled or failed. Please try again.", "error");
+if (linkError || urlError) toast(/expired|invalid|used/i.test(linkError || urlError) ? "That link has expired or was already used. Request a new one." : "Sign-in did not finish. Please try again.", "error");
 // keep the red dot on messages fresh
 setInterval(async () => { if (state.me && !document.hidden) { try { const { rpc } = await import("./api.js"); state.me = await rpc("api_me"); $("#header").innerHTML = header(here().path); } catch { /* offline */ } } }, 60000);

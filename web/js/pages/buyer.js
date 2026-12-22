@@ -58,10 +58,13 @@ async function notifications({ main }) {
 
 async function profile({ main }) {
   const me = state.me;
-  page(main, "Profile", "Your sign-in is handled by Google, so there is no password here.", "/account/profile", card("", html`<form id="profile-form" class="stack"><div class="field"><label class="label" for="name">Your name</label><input class="input" id="name" name="name" value="${me.full_name}" maxlength="80" required></div>
-    <div class="field"><label class="label" for="email">Email (from Google)</label><input class="input" id="email" value="${me.email}" disabled></div><div id="p-error"></div><button class="btn" type="submit">Save</button></form>`));
+  page(main, "Profile", "Your sign-in details. Change your password from the sign-in page with Forgot password.", "/account/profile", card("", html`<form id="profile-form" class="stack" novalidate><div class="field"><label class="label" for="name">Your name</label><input class="input" id="name" name="name" value="${me.full_name}" maxlength="80" required autocomplete="name"></div>
+    <div class="field"><label class="label" for="email">Email</label><input class="input" id="email" value="${me.email}" disabled></div>
+    <div class="field"><label class="label" for="whatsapp">WhatsApp number</label><input class="input" id="whatsapp" name="whatsapp" type="tel" inputmode="tel" value="${me.whatsapp ? "0" + me.whatsapp.slice(3) : ""}" placeholder="0990063000" maxlength="20" autocomplete="tel"><p class="help" style="margin:0">Only our team can see this number.</p></div>
+    <div id="p-error"></div><button class="btn" type="submit">Save</button></form>`));
   const f = main.querySelector("#profile-form");
-  f.addEventListener("submit", async (e) => { e.preventDefault(); try { await busy(f.querySelector("button"), () => rpc("api_update_profile", { p_name: formData(f).name })); await loadMe(); toast("Profile saved.", "success"); } catch (x) { main.querySelector("#p-error").innerHTML = alertBox("error", "circle-alert", x.message); } });
+  f.addEventListener("submit", async (e) => { e.preventDefault(); const d = formData(f);
+    try { await busy(f.querySelector("button"), () => rpc("api_update_profile", { p_name: d.name, p_whatsapp: d.whatsapp ? d.whatsapp : null })); await loadMe(); toast("Profile saved.", "success"); } catch (x) { main.querySelector("#p-error").innerHTML = alertBox("error", "circle-alert", x.message); } });
 }
 
 export function register(route) {

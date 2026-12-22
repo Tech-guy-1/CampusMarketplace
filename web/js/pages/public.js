@@ -1,6 +1,6 @@
 import { setTitle } from "../ui.js";
 // Pages anyone can open, plus sign-in, becoming a seller, and paying.
-import { rpc, fn, imgUrl, state, signInWithGoogle, uploadPicture, loadMe, SITE_NAME } from "../api.js";
+import { rpc, fn, imgUrl, state, uploadPicture, loadMe, SITE_NAME } from "../api.js";
 import { html, raw, icon, money, esc, date, CONDITIONS, toast, on, busy, formData, nav, plural, badge, label, confirmDialog } from "../ui.js";
 import { productCard, verifiedBadge, storeMark, thumb, empty, pageHeader, alertBox } from "../components.js";
 
@@ -144,22 +144,6 @@ async function store({ main, params }) {
   });
 }
 
-async function signin({ main, query }) {
-  setTitle(query.mode === "signup" ? "Create your account" : "Sign in");
-  if (state.me) return nav(query.next || "/");
-  const signup = query.mode === "signup";
-  main.innerHTML = html`<section class="page"><div class="container" style="max-width:30rem"><div class="card stack"><div>
-    <p class="eyebrow">${signup ? "Join" : "Welcome back"}</p><h1 style="font-size:var(--text-2xl)">${signup ? "Create your account" : `Sign in to ${SITE_NAME}`}</h1>
-    <p class="muted">${signup ? "Registration uses your Google account. New accounts start as buyers; you can open a store later to sell." : "Continue with the Google account you used to register."}</p></div>
-    <div id="signin-error"></div>
-    <button class="btn btn--secondary btn--lg btn--block" type="button" id="google">
-      <svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.81z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.88-3a7.2 7.2 0 0 1-10.7-3.78H1.4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.36 14.31a7.2 7.2 0 0 1 0-4.62v-3.1H1.4a12 12 0 0 0 0 10.82l3.96-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.43-3.43A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.4 6.59l3.96 3.1A7.15 7.15 0 0 1 12 4.75z"/></svg><span>Continue with Google</span></button>
-    <p class="help" style="margin:0">By continuing you agree to the <a href="#/terms">Terms</a>, the <a href="#/privacy">Privacy Policy</a> and the <a href="#/refunds">Refund Policy</a>.</p>
-    <p class="help" style="margin:0">${icon("lock", 14)} We only receive your name, email address and profile photo from Google. We never see your Google password.</p>
-    <hr style="margin:var(--space-2) 0"><p style="margin:0" class="muted">${signup ? html`Already registered? <a href="#/signin">Sign in</a>` : html`New here? <a href="#/signin?mode=signup">Create an account</a>`}</p></div></div></section>`;
-  main.querySelector("#google").addEventListener("click", (e) => busy(e.currentTarget, async () => { try { await signInWithGoogle(query.next); } catch (x) { main.querySelector("#signin-error").innerHTML = alertBox("error", "circle-alert", x.message); } }));
-}
-
 const legalPage = (name, title) => async ({ main }) => {
   setTitle(title);
   const r = await fetch(`legal/${name}.html`); if (!r.ok) throw new Error("Could not load this page.");
@@ -194,7 +178,7 @@ async function sell({ main }) {
       await busy(form.querySelector("button[type=submit]"), async () => {
         const logo = logoFile ? await uploadPicture(logoFile, { side: 400, thumb: 128 }) : null;
         const r = await rpc("api_create_store", { p_name: d.name, p_description: d.description, p_location: d.location || "", p_logo: logo });
-        await loadMe();
+        loadMe().catch(() => {}); // refreshes the role in the background; the seller pages also check it
         nav(`/pay/${r.payment}`);
       });
     } catch (x) { err.innerHTML = alertBox("error", "circle-alert", x.message); }
@@ -242,6 +226,6 @@ async function pay({ main, params, onLeave }) {
 
 export function register(route) {
   route("/", home); route("/marketplace", marketplace); route("/product/:slug", product); route("/store/:slug", store);
-  route("/signin", signin); route("/terms", legalPage("terms", "Terms of Use")); route("/privacy", legalPage("privacy", "Privacy Policy")); route("/refunds", legalPage("refunds", "Refund Policy"));
+  route("/terms", legalPage("terms", "Terms of Use")); route("/privacy", legalPage("privacy", "Privacy Policy")); route("/refunds", legalPage("refunds", "Refund Policy"));
   route("/sell", sell, "auth"); route("/pay/:reference", pay, "auth");
 }
