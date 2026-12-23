@@ -1,5 +1,5 @@
 // Sign in, create account, forgot password, reset password. Email and password; Supabase Auth keeps the passwords (hashed).
-import { state, signUpWithEmail, signInWithEmail, resendVerification, sendPasswordReset, setNewPassword, SITE_NAME } from "../api.js";
+import { state, loadMe, signUpWithEmail, signInWithEmail, resendVerification, sendPasswordReset, setNewPassword, SITE_NAME } from "../api.js";
 import { html, raw, esc, icon, toast, busy, nav, setTitle } from "../ui.js";
 import { alertBox } from "../components.js";
 
@@ -48,7 +48,10 @@ function loginView(main, query) {
     if (!EMAIL.test(email)) bad = fail(f, "email", "Enter a valid email address.");
     if (!password) { const i = fail(f, "password", "Enter your password."); bad = bad || i; }
     if (bad) return bad.focus();
-    try { await busy(f.querySelector("button[type=submit]"), () => signInWithEmail({ email, password })); toast("You are signed in.", "success"); nav(safeNext(query.next) || "/"); }
+    try { await busy(f.querySelector("button[type=submit]"), () => signInWithEmail({ email, password }));
+      await loadMe();
+      if (!state.me) { top(f, "error", "circle-alert", `You are signed in, but your account could not be loaded: ${state.meError}`); return; }
+      toast("You are signed in.", "success"); nav(safeNext(query.next) || homeFor(state.me)); }
     catch (x) { top(f, "error", "circle-alert", x.message); if (x.code === "unconfirmed") resendButton(f.querySelector("[data-resend]"), email); } });
 }
 
@@ -79,7 +82,7 @@ function signupView(main, query) {
     if (bad) return bad.focus();
     try {
       const r = await busy(f.querySelector("button[type=submit]"), () => signUpWithEmail({ ...v, next: safeNext(query.next) }));
-      if (r.signedIn) { toast("Welcome! Your account is ready.", "success"); nav(safeNext(query.next) || "/"); return; }
+      if (r.signedIn) { await loadMe(); toast("Welcome! Your account is ready.", "success"); nav(safeNext(query.next) || homeFor(state.me)); return; }
       main.innerHTML = shell("Almost there.", "Verify your email to finish creating your account.", [], html`
         <div class="auth__done">${icon("mail", 40)}<h1 class="auth__title">Check your email</h1>
         <p>We sent a verification link to <strong>${v.email}</strong>. Open it to activate your account, then sign in.</p>
@@ -129,4 +132,5 @@ async function reset({ main }) {
     catch (x) { top(f, "error", "circle-alert", x.message); } });
 }
 
+const homeFor = (me) => (!me ? "/" : me.is_admin ? "/manage" : me.role === "seller" ? "/seller" : "/account");
 export function register(route) { route("/signin", signin); route("/forgot-password", forgot); route("/reset-password", reset); }
