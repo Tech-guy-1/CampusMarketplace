@@ -45,6 +45,7 @@ async function render() {
   if (r.guard === "seller" && me.role !== "seller") return nav2("/sell");
   if (r.guard === "admin" && !me.is_admin) { main.innerHTML = notFound(); return; }
   // Administrators oversee the site: they have no account area, no store and no "become a seller".
+  if (me && !me.is_admin && path === "/") return nav2(me.role === "seller" ? "/seller" : "/account"); // signed in: open the app, not the landing page
   if (me && me.is_admin && (path === "/" || /^\/(account|sell|seller|tickets)(\/|$)/.test(path))) return nav2("/manage");
   main.innerHTML = loading();
   const ctx = { path, params, query, main, onLeave: (fn) => { cleanup = fn; }, reload: render };

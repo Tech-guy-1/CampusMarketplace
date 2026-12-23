@@ -83,16 +83,16 @@ export function navItems(me) {
   if (me.is_admin) return [["/manage", "Overview", "layout-dashboard"], ["/messages", "Messages", "messages-square", "m"], ["/manage/users", "Users", "users"], ["/manage/stores", "Stores", "store"],
     ["/manage/products", "Products", "package"], ["/manage/events", "Events", "ticket"], ["/manage/boosts", "Boosts", "zap"], ["/manage/payments", "Payments", "credit-card"],
     ["/manage/reports", "Reports", "flag"], ["/manage/audit", "Audit log", "scroll-text"], ["/profile", "Profile", "user"]];
-  const buy = [["/", "Home", "house"], ["/marketplace", "Marketplace", "shopping-bag"], ["/events", "Events", "calendar"], ["/messages", "Messages", "messages-square", "m"],
+  const buy = [["/account", "Home", "house"], ["/marketplace", "Marketplace", "shopping-bag"], ["/events", "Events", "calendar"], ["/messages", "Messages", "messages-square", "m"],
     ["/account/orders", "My orders", "package"], ["/tickets", "My tickets", "ticket"], ["/account/saved", "Saved", "heart"], ["/account/notifications", "Notifications", "bell", "n"]];
-  if (me.role === "seller") return [...buy.slice(0, 4), ["/seller", "Dashboard", "layout-dashboard"], ["/seller/products", "Products", "package-open"], ["/seller/orders", "Orders", "clipboard-list"],
+  if (me.role === "seller") return [["/seller", "Dashboard", "layout-dashboard"], ...buy.slice(1, 4), ["/seller", "Dashboard", "layout-dashboard"], ["/seller/products", "Products", "package-open"], ["/seller/orders", "Orders", "clipboard-list"],
     ["/seller/events", "My events", "calendar"], ["/seller/scan", "Scan tickets", "scan-line"], ["/seller/boosts", "Boosts", "zap"], ["/seller/stats", "Statistics", "chart-column"], ["/seller/store", "Store settings", "settings"],
     ["/account/orders", "My purchases", "shopping-cart"], ["/tickets", "My tickets", "ticket"], ["/account/saved", "Saved", "heart"], ["/account/notifications", "Notifications", "bell", "n"], ["/profile", "Profile", "user"]];
   return [...buy, ["/sell", "Open a store", "store"], ["/profile", "Profile", "user"]];
 }
 const tabs = (me) => me.is_admin ? [["/manage", "Overview", "layout-dashboard"], ["/messages", "Messages", "messages-square", "m"], ["/manage/stores", "Stores", "store"]]
   : me.role === "seller" ? [["/seller", "Dashboard", "layout-dashboard"], ["/marketplace", "Marketplace", "shopping-bag"], ["/messages", "Messages", "messages-square", "m"]]
-  : [["/", "Home", "house"], ["/marketplace", "Marketplace", "shopping-bag"], ["/messages", "Messages", "messages-square", "m"]];
+  : [["/account", "Home", "house"], ["/marketplace", "Marketplace", "shopping-bag"], ["/messages", "Messages", "messages-square", "m"]];
 
 /** Signed-in frame: a sidebar on large screens, a bottom bar and a slide-over menu on phones. No public header or footer. */
 export function appNav(route) {
@@ -106,7 +106,7 @@ export function appNav(route) {
   const list = items.filter(([p, l]) => !seen.has(p + l) && seen.add(p + l));
   const menuBadge = badges.n + (me.is_admin ? 0 : 0);
   return html`<aside class="appnav" id="appnav" aria-label="Main menu">
-    <a class="appnav__brand" href="#${me.is_admin ? "/manage" : "/"}"><img src="img/logo.svg" alt="" width="27" height="32"><span>${SITE_NAME}</span></a>
+    <a class="appnav__brand" href="#${me.is_admin ? "/manage" : me.role === "seller" ? "/seller" : "/account"}"><img src="img/logo.svg" alt="" width="27" height="32"><span>${SITE_NAME}</span></a>
     <nav class="appnav__list">${list.map(link)}</nav>
     <a class="appnav__me" href="#/profile" ${raw(path === "/profile" ? 'aria-current="page"' : "")}>${avatarOf(me, 36)}<span><strong>${me.full_name || "Your profile"}</strong><small>${me.is_admin ? "Administrator" : me.role === "seller" ? "Store owner" : "Buyer"}</small></span></a>
   </aside><div class="appnav__scrim" data-menu-close></div>
