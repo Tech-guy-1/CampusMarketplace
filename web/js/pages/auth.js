@@ -42,6 +42,7 @@ function loginView(main, query) {
       ${input({ id: "password", label: "Password", icon: "lock", type: "password", toggle: true, attrs: 'autocomplete="current-password" placeholder="Your password" maxlength="72"', aside: html`<a href="#/forgot-password">Forgot password?</a>` })}
       <button class="btn btn--lg btn--block" type="submit">Sign in</button><div data-resend></div></form>
     <p class="muted auth__switch">New to ${SITE_NAME}? <a href="#/signin?mode=signup${query.next ? "&next=" + encodeURIComponent(query.next) : ""}">Create an account</a></p>`);
+  if (state.me) { nav(safeNext(query.next) || homeFor(state.me)); return; }
   const f = main.querySelector("#login"); wireToggles(f);
   f.addEventListener("submit", async (e) => { e.preventDefault(); clear(f); f.querySelector("[data-resend]").innerHTML = "";
     const email = f.email.value.trim().toLowerCase(), password = f.password.value; let bad = null;

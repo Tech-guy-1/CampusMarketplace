@@ -65,12 +65,13 @@ export async function uploadPicture(file, { side = 1000, thumb = 360 } = {}) {
 export const state = { me: null, meError: "" };
 export async function loadMe() {
   const { data } = await sb.auth.getSession();
-  state.me = null; state.meError = "";
-  if (!data.session) return null;
-  for (let i = 0; i < 2 && !state.me; i++) {          // one retry: the first call right after sign-in can fail
-    try { state.me = await rpc("api_me"); if (!state.me) state.meError = "Your account record was not found."; } catch (e) { state.meError = e.message || "Could not reach the server."; if (i === 0) await new Promise((r) => setTimeout(r, 700)); }
+  if (!data.session) { state.me = null; state.meError = ""; return null; }
+  let me = null, err = "";
+  for (let i = 0; i < 2 && !me; i++) {                 // one retry: the first call right after sign-in can fail
+    try { me = await rpc("api_me"); if (!me) err = "Your account record was not found."; } catch (e) { err = e.message || "Could not reach the server."; if (i === 0) await new Promise((r) => setTimeout(r, 700)); }
   }
-  return state.me;
+  state.me = me; state.meError = me ? "" : err;       // only replaced at the end, so other pages never see a gap
+  return me;
 }
 export async function signInWithGoogle(next) {
   try { sessionStorage.setItem("campus.next", next || "/"); } catch { /* private mode */ }
