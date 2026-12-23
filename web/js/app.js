@@ -1,6 +1,6 @@
 // Starts the site: session, header and footer, and the hash router.
 import { sb, loadMe, state, signOut, SITE_NAME } from "./api.js";
-import { header, footer, loading, errorBox, alertBox } from "./components.js";
+import { header, footer, appNav, loading, errorBox, alertBox } from "./components.js";
 import { toast, on, nav, html } from "./ui.js";
 
 const $ = (s) => document.querySelector(s);
@@ -21,12 +21,19 @@ export function route(pattern, loader, guard = "") {
 }
 const here = () => { const raw = location.hash.slice(1) || "/"; const [path, qs = ""] = raw.split("?"); return { path: decodeURI(path), query: Object.fromEntries(new URLSearchParams(qs)) }; };
 
+// Signed in: the site behaves like an app (menu frame, no public header or footer). Signed out: the public header and footer.
+function frame(path) {
+  const app = !!state.me;
+  document.body.classList.toggle("is-app", app);
+  $("#header").innerHTML = app ? "" : header(path); $("#footer").innerHTML = app ? "" : footer();
+  $("#appnav-host").innerHTML = app ? appNav(path) : "";
+}
 let token = 0, cleanup = null;
 async function render() {
   const my = ++token;
   if (cleanup) { cleanup(); cleanup = null; }
   const { path, query } = here();
-  $("#header").innerHTML = header(path); $("#footer").innerHTML = footer();
+  frame(path);
   const main = $("#main");
   let match = null;
   for (const r of ROUTES) { const m = r.re.exec(path); if (m) { match = { r, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) }; break; } }
@@ -37,6 +44,8 @@ async function render() {
   if (r.guard && !me) return nav2(`/signin?next=${encodeURIComponent(path)}`);
   if (r.guard === "seller" && me.role !== "seller") return nav2("/sell");
   if (r.guard === "admin" && !me.is_admin) { main.innerHTML = notFound(); return; }
+  // Administrators oversee the site: they have no account area, no store and no "become a seller".
+  if (me && me.is_admin && (path === "/" || /^\/(account|sell|seller|tickets)(\/|$)/.test(path))) return nav2("/manage");
   main.innerHTML = loading();
   const ctx = { path, params, query, main, onLeave: (fn) => { cleanup = fn; }, reload: render };
   try {
@@ -56,13 +65,16 @@ const notFound = () => html`<div class="container page" style="max-width:36rem">
 // header behaviour (the header is redrawn on every page change, so events are delegated)
 on(document, "click", "[data-nav-toggle]", (e, b) => { const n = $("[data-nav]"); const open = n.classList.toggle("is-open"); b.setAttribute("aria-expanded", String(open)); });
 on(document, "click", "[data-signout]", async () => { await signOut(); toast("You are signed out.", "success"); nav("/"); render(); });
+on(document, "click", "[data-menu-open]", () => document.body.classList.add("menu-open"));
+on(document, "click", "[data-menu-close]", () => document.body.classList.remove("menu-open"));
 on(document, "click", "[data-retry]", () => render());
 document.addEventListener("submit", (e) => { const f = e.target.closest("[data-search]"); if (f) { e.preventDefault(); nav("/marketplace?q=" + encodeURIComponent(new FormData(f).get("q") || "")); } });
-document.addEventListener("click", (e) => { if (!e.target.closest(".account-menu")) document.querySelectorAll(".account-menu[open]").forEach((d) => d.removeAttribute("open")); if (e.target.closest(".nav a")) $("[data-nav]")?.classList.remove("is-open"); });
+document.addEventListener("click", (e) => { if (!e.target.closest(".account-menu")) document.querySelectorAll(".account-menu[open]").forEach((d) => d.removeAttribute("open")); if (e.target.closest(".nav a")) $("[data-nav]")?.classList.remove("is-open"); if (e.target.closest(".appnav a")) document.body.classList.remove("menu-open"); });
+document.addEventListener("campus:me", () => { frame(here().path); });
 
 window.addEventListener("hashchange", () => { if (ready) render(); });
 
-const pages = await Promise.all([import("./pages/public.js"), import("./pages/auth.js"), import("./pages/buyer.js"), import("./pages/seller.js"), import("./pages/admin.js")]);
+const pages = await Promise.all([import("./pages/public.js"), import("./pages/auth.js"), import("./pages/buyer.js"), import("./pages/seller.js"), import("./pages/admin.js"), import("./pages/events.js")]);
 pages.forEach((p) => p.register(route));
 
 // Returning from an email link (verify email, reset password) or from a failed sign-in: tidy the address bar first.
@@ -79,4 +91,4 @@ ready = true;
 await render();
 if (linkError || urlError) toast(/expired|invalid|used/i.test(linkError || urlError) ? "That link has expired or was already used. Request a new one." : "Sign-in did not finish. Please try again.", "error");
 // keep the red dot on messages fresh
-setInterval(async () => { if (state.me && !document.hidden) { try { const { rpc } = await import("./api.js"); state.me = await rpc("api_me"); $("#header").innerHTML = header(here().path); } catch { /* offline */ } } }, 60000);
+setInterval(async () => { if (state.me && !document.hidden) { try { const { rpc } = await import("./api.js"); state.me = await rpc("api_me"); frame(here().path); } catch { /* offline */ } } }, 60000);

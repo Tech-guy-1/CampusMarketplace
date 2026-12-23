@@ -42,11 +42,11 @@ export function toast(message, kind = "info") {
   setTimeout(() => el.remove(), kind === "error" ? 8000 : 4500);
 }
 
-export function confirmDialog({ title, body, confirm = "Confirm", danger = false, reason = false }) {
+export function confirmDialog({ title, body, confirm = "Confirm", danger = false, reason = false, fieldLabel = "Reason (at least 5 characters)" }) {
   return new Promise((resolve) => {
     const d = document.getElementById("dialog");
     d.innerHTML = html`<form method="dialog" class="stack"><h2 class="card__title">${title}</h2><p class="muted" style="margin:0">${body}</p>
-      ${reason ? html`<div class="field"><label class="label" for="dlg-reason">Reason (at least 5 characters)</label><textarea class="textarea" id="dlg-reason" rows="3" maxlength="300" required></textarea></div>` : ""}
+      ${reason ? html`<div class="field"><label class="label" for="dlg-reason">${fieldLabel}</label><textarea class="textarea" id="dlg-reason" rows="3" maxlength="300" required></textarea></div>` : ""}
       <div class="cluster" style="justify-content:flex-end"><button class="btn btn--secondary" value="no" formnovalidate>Cancel</button>
       <button class="btn ${danger ? "btn--danger" : ""}" value="yes">${confirm}</button></div></form>`.toString();
     d.onclose = () => {

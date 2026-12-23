@@ -1,0 +1,1 @@
+{"name":"campus-web-tests","private":true,"type":"commonjs","dependencies":{"@supabase/supabase-js":"^2.45.4","deno":"^2.9.9","pg":"^8.13.0"}}

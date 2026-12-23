@@ -23,6 +23,7 @@ async function overview({ main }) {
   const stat = (n, l) => html`<div class="stat"><strong>${n}</strong><span>${l}</span></div>`;
   page(main, "Overview", "", "/manage", html`<div class="stats">${stat(o.users, "Users")}${stat(o.sellers, "Sellers")}${stat(o.products, "Products")}${stat(o.orders, "Orders")}</div>
     <div class="stats">${stat(money(o.revenue), "Confirmed revenue")}${stat(o.pending_payments, "Pending payments")}${stat(o.open_reports, "Open reports")}${stat(o.active_boosts, "Active boosts")}</div>
+    <div class="stats">${stat(o.events, "Events")}${stat(o.tickets_sold, "Tickets sold")}${stat(money(o.ticket_gross), "Ticket money collected")}</div>
     ${card("Stores by status", Object.keys(o.stores).length ? table(["Status", "Stores"], Object.entries(o.stores).map(([k, n]) => html`<tr><td>${badge(k)}</td><td>${n}</td></tr>`)) : html`<p class="muted" style="margin:0">No stores yet.</p>`)}
     ${card("Boost length", html`<p style="margin:0">Boosts currently last <strong>${o.boost_days}</strong> days. <button class="btn btn--secondary btn--sm" data-days>Change</button></p>`)}`);
   on(main, "click", "[data-days]", async () => { const d = prompt("New boost length in days (1 to 90):", o.boost_days); if (!d) return;
@@ -47,9 +48,14 @@ async function store({ main, params, reload }) {
   if (!s) { page(main, "Store not found", "", "/manage/stores", html`<a class="btn" href="#/manage/stores">Back</a>`); return; }
   const b = (a, l, cls = "btn--secondary") => html`<button class="btn ${cls} btn--sm" data-a="${a}">${l}</button>`;
   page(main, s.name, s.owner, "/manage/stores", html`${card("Details", html`<dl class="facts"><div><dt>Status</dt><dd>${badge(s.status)}</dd></div><div><dt>Verified badge</dt><dd>${s.verified ? "Yes" : "No"}</dd></div><div><dt>Created</dt><dd>${dateTime(s.created_at)}</dd></div></dl><p class="muted" style="margin:0">${s.description}</p>
-    <div class="cluster">${s.status === "active" ? b("suspend", "Suspend") : ""}${s.status === "suspended" ? b("reactivate", "Reactivate") : ""}${s.status !== "closed" ? b("close", "Close permanently") : ""}${s.verified ? b("unverify", "Remove badge") : s.status === "active" ? b("verify", "Give badge") : ""}</div>`)}
+    <div class="cluster"><button class="btn btn--sm" type="button" data-msg>${icon("messages-square", 14)} Message the store owner</button>${s.status === "active" ? b("suspend", "Suspend") : ""}${s.status === "suspended" ? b("reactivate", "Reactivate") : ""}${s.status !== "closed" ? b("close", "Close permanently") : ""}${s.verified ? b("unverify", "Remove badge") : s.status === "active" ? b("verify", "Give badge") : ""}</div>`)}
     ${card("Payments", s.payments.length ? table(["Reference", "Purpose", "Amount", "Status", "Date"], s.payments.map((p) => html`<tr><td><a href="#/manage/payments/${p.id}">${p.reference}</a></td><td>${label(p.purpose)}</td><td>${money(p.amount)}</td><td>${badge(p.status)}</td><td>${dateTime(p.created_at)}</td></tr>`)) : html`<p class="muted" style="margin:0">None.</p>`)}
     ${card("History", s.history.length ? table(["Action", "Reason", "When"], s.history.map((h) => html`<tr><td>${h.action}</td><td>${h.reason}</td><td>${dateTime(h.at)}</td></tr>`)) : html`<p class="muted" style="margin:0">None.</p>`)}`);
+  on(main, "click", "[data-msg]", async () => {
+    const body = await confirmDialog({ title: `Message ${s.name}`, body: "The store owner sees this in their Messages and can reply there.", confirm: "Send message", reason: true, fieldLabel: "Your message" });
+    if (!body) return;
+    try { const r = await rpc("api_admin_message_store", { p_store: s.id, p_body: body }); nav(`/messages/${r.ref}`); } catch (x) { toast(x.message, "error"); }
+  });
   on(main, "click", "[data-a]", (e, btn) => act(`${label(btn.dataset.a)} this store`, "Write the reason. It is saved in the audit log and cannot be edited.", label(btn.dataset.a), "api_admin_store_action", { p_id: s.id, p_action: btn.dataset.a }, reload));
 }
 
@@ -59,6 +65,16 @@ async function products({ main, query, reload }) {
     <td>${p.status === "suspended" ? html`<button class="btn btn--secondary btn--sm" data-a="restore" data-id="${p.id}">Restore</button>` : html`<button class="btn btn--secondary btn--sm" data-a="suspend" data-id="${p.id}">Suspend</button>`}</td></tr>`)) : empty("package", "No products", "Nothing matches.")}${pager(pg(query), pages(r.total), r.total, "product")}`);
   wire(main, "/manage/products", query);
   on(main, "click", "[data-a]", (e, b) => act(`${label(b.dataset.a)} this listing`, "Write the reason. The seller is told.", label(b.dataset.a), "api_admin_product_action", { p_id: b.dataset.id, p_action: b.dataset.a }, reload));
+}
+
+async function events({ main, query, reload }) {
+  const [r, sales] = await Promise.all([rpc("api_admin_events", { p_status: query.status || "", p_q: query.q || "", p_page: pg(query) }), rpc("api_admin_ticket_sales")]);
+  page(main, "Events and tickets", "Ticket money is paid into the platform's PayChangu account, so each store's total below is what you owe that store.", "/manage/events", html`
+    ${card("Ticket sales by store", sales.length ? table(["Store", "Owner", "Tickets sold", "Checked in", "Total collected"], sales.map((x) => html`<tr><td><a href="#/manage/stores/${x.store_id}">${x.store}</a></td><td>${x.owner}</td><td>${x.tickets}</td><td>${x.checked_in}</td><td><strong>${money(x.gross)}</strong></td></tr>`)) : html`<p class="muted" style="margin:0">No tickets sold yet.</p>`)}
+    ${filterBar("", query, ["draft", "published", "cancelled", "suspended"])}${r.items.length ? table(["Event", "Store", "Starts", "Status", "Sold", ""], r.items.map((e) => html`<tr><td><a href="#/events/${e.slug}">${e.title}</a></td><td>${e.store.name}</td><td>${dateTime(e.starts_at)}</td><td>${badge(e.status)}</td><td>${e.sold} of ${e.capacity}</td>
+      <td>${e.status === "suspended" ? html`<button class="btn btn--secondary btn--sm" data-a="restore" data-id="${e.id}">Restore</button>` : ["published", "draft"].includes(e.status) ? html`<button class="btn btn--secondary btn--sm" data-a="suspend" data-id="${e.id}">Suspend</button>` : ""}</td></tr>`)) : empty("calendar", "No events", "Events appear when store owners create them.")}${pager(pg(query), pages(r.total), r.total, "event")}`);
+  wire(main, "/manage/events", query);
+  on(main, "click", "[data-a]", (e, b) => act(`${label(b.dataset.a)} this event`, "Write the reason. The store owner is told.", label(b.dataset.a), "api_admin_event_action", { p_id: b.dataset.id, p_action: b.dataset.a }, reload));
 }
 
 async function boosts({ main, reload }) {
@@ -102,6 +118,6 @@ async function audit({ main, query }) {
 
 export function register(route) {
   route("/manage", overview, "admin"); route("/manage/users", users, "admin"); route("/manage/stores", stores, "admin"); route("/manage/stores/:id", store, "admin");
-  route("/manage/products", products, "admin"); route("/manage/boosts", boosts, "admin"); route("/manage/payments", payments, "admin"); route("/manage/payments/:id", payment, "admin");
+  route("/manage/products", products, "admin"); route("/manage/events", events, "admin"); route("/manage/boosts", boosts, "admin"); route("/manage/payments", payments, "admin"); route("/manage/payments/:id", payment, "admin");
   route("/manage/reports", reports, "admin"); route("/manage/audit", audit, "admin");
 }

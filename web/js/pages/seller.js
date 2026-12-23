@@ -11,7 +11,7 @@ const ITEMS = [["/seller", "Overview", "layout-dashboard"], ["/seller/products",
 const page = (main, title, sub, cur, body) => { setTitle(title); main.innerHTML = shell(title, sub, ITEMS, cur, body, "Seller dashboard"); };
 
 /** Shows a prompt instead of the page when the store is not paid for yet. Returns the store when active. */
-async function activeStore(main) {
+export async function activeStore(main) {
   const s = await rpc("api_my_store");
   if (!s) { nav("/sell"); return null; }
   if (s.status === "active") return s;

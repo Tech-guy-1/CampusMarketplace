@@ -71,6 +71,13 @@ async function marketplace({ main, query }) {
   on(results, "click", "[data-page]", (e, b) => go({ page: Number(b.dataset.page) }));
 }
 
+/** "Message the seller": opens (or reuses) a conversation, then shows it. */
+export async function askSeller(target) {
+  if (!state.me) { nav(`/signin?next=${encodeURIComponent(location.hash.slice(1))}`); return; }
+  const body = await confirmDialog({ title: "Message the seller", body: "Ask about the item, agree a time or place, or tell them you want to place an order.", confirm: "Send message", reason: true, fieldLabel: "Your message" });
+  if (!body) return;
+  try { const r = await rpc("api_start_conversation", { p_product: target.product || null, p_store: target.store || null, p_body: body }); nav(`/messages/${r.ref}`); } catch (x) { toast(x.message, "error"); }
+}
 async function product({ main, params }) {
   const p = await rpc("api_product", { p_slug: params.slug });
   if (!p) { main.innerHTML = html`<div class="container page"><h1>Listing not found</h1><p class="muted">It may have been removed or is no longer available.</p><a class="btn" href="#/marketplace">Back to the marketplace</a></div>`; return; }
@@ -79,6 +86,7 @@ async function product({ main, params }) {
   const orderBox = p.stock === 0 ? html`<p class="help" style="margin:0">This product is sold out.</p>`
     : p.is_owner ? html`<p class="help" style="margin:0">This is your listing. <a href="#/seller/products/${p.id}/edit">Edit it</a>.</p>`
     : p.status !== "active" ? html`<p class="help" style="margin:0">This listing is not published.</p>`
+    : me && me.is_admin ? html`<p class="help" style="margin:0">Administrator accounts cannot place orders.</p>`
     : me ? html`<form class="card stack" id="order-form"><h2 class="card__title">Order this item</h2>
         <div class="field"><label class="label" for="quantity">Quantity</label><input class="input" id="quantity" name="qty" type="number" min="1" max="${p.stock}" value="1" required></div>
         <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Handover</legend>
@@ -98,6 +106,7 @@ async function product({ main, params }) {
     ${p.stock > 0 ? html`<span class="badge badge--success">${p.stock} in stock</span>` : html`<span class="badge badge--danger">Sold out</span>`}${p.boosted ? html`<span class="badge badge--brand">Sponsored</span>` : ""}</div>
     <h1>${p.title}</h1><p class="price price--xl" style="margin:0">${money(p.price)}</p>
     ${orderBox}
+    ${!p.is_owner && p.status === "active" && !(me && me.is_admin) ? html`<button class="btn btn--secondary btn--block" type="button" data-ask>${icon("messages-square", 16)} Message the seller</button>` : ""}
     ${me && !p.is_owner ? html`<div class="cluster"><button class="btn btn--secondary btn--sm" type="button" data-save aria-pressed="${p.saved}">${icon("heart", 14)} <span>${p.saved ? "Saved" : "Save"}</span></button>
       <button class="btn btn--ghost btn--sm" type="button" data-report>${icon("flag", 14)} Report this listing</button></div>` : ""}
     <a class="seller-box" href="#/store/${p.store_info.slug}">${storeMark(p.store_info.name, p.store_info.logo)}<span><strong>${p.store_info.name}${verifiedBadge(p.store_info.verified)}</strong><span>${p.store_info.location || "On campus"}</span></span></a>
@@ -107,6 +116,7 @@ async function product({ main, params }) {
   ${p.related.length ? html`<div class="band" style="margin-top:var(--space-7)"><div class="section-head"><h2>More in ${p.category.name}</h2></div><div class="product-grid">${p.related.map((r) => productCard(r))}</div></div>` : ""}
   </div></section>`;
   on(main, "click", "[data-gallery-src]", (e, b) => { main.querySelector("[data-gallery-main]").src = b.dataset.gallerySrc; main.querySelectorAll("[data-gallery-src]").forEach((x) => x.setAttribute("aria-current", String(x === b))); });
+  on(main, "click", "[data-ask]", () => askSeller({ product: p.id }));
   const form = main.querySelector("#order-form");
   if (form) form.addEventListener("submit", async (e) => {
     e.preventDefault(); const d = formData(form), err = main.querySelector("#order-error"); err.innerHTML = "";
@@ -134,9 +144,11 @@ async function store({ main, params }) {
   main.innerHTML = html`<section class="page"><div class="container">
   <div class="store-hero">${storeMark(s.name, s.logo)}<div><h1 style="margin:0">${s.name}${verifiedBadge(s.verified)}</h1><p class="muted" style="margin:.25rem 0">${s.description}</p>
     <div class="cluster"><span class="badge">${plural(s.products.length, "listing")}</span>${s.location ? html`<span class="badge">${icon("map-pin", 12)} ${s.location}</span>` : ""}<span class="badge">Open since ${date(s.since)}</span></div></div></div>
+  ${!(state.me && (state.me.is_admin || (state.me.store && state.me.store.slug === s.slug))) ? html`<p><button class="btn btn--secondary btn--sm" type="button" data-ask-store>${icon("messages-square", 14)} Message this store</button></p>` : ""}
   ${state.me ? html`<p><button class="btn btn--ghost btn--sm" type="button" data-report-store>${icon("flag", 14)} Report this store</button></p>` : ""}
   <div class="section-head"><h2>Listings</h2></div>
   ${s.products.length ? html`<div class="product-grid">${s.products.map((p) => productCard(p))}</div>` : empty("package-open", "No listings yet", "This store has not published anything yet.")}</div></section>`;
+  on(main, "click", "[data-ask-store]", () => askSeller({ store: s.id }));
   on(main, "click", "[data-report-store]", async () => {
     const reason = await confirmDialog({ title: "Report this store", body: "Tell us briefly what is wrong. Our team reviews every report.", confirm: "Send report", reason: true });
     if (!reason) return;
@@ -191,10 +203,10 @@ async function pay({ main, params, onLeave }) {
   const draw = async () => {
     const p = await rpc("api_payment", { p_reference: params.reference });
     if (!p) { main.innerHTML = html`<div class="container page"><h1>Payment not found</h1><a class="btn" href="#/">Home</a></div>`; return null; }
-    const what = p.purpose === "store_registration" ? "Store registration fee" : "Product boost";
+    const what = p.purpose === "store_registration" ? "Store registration fee" : p.purpose === "ticket" ? "Event tickets" : "Product boost";
     main.innerHTML = html`<section class="page"><div class="container" style="max-width:40rem">${pageHeader(what, "", "Payment")}
-    <div class="card stack"><dl class="facts"><div><dt>Amount</dt><dd>${money(p.amount)} (${p.currency})</dd></div><div><dt>Store</dt><dd>${p.store}</dd></div>${p.product ? html`<div><dt>Product</dt><dd>${p.product}</dd></div>` : ""}<div><dt>Reference</dt><dd>${params.reference}</dd></div><div><dt>Status</dt><dd>${badge(p.status)}</dd></div></dl>
-    ${p.status === "successful" ? html`${alertBox("success", "circle-check", html`Payment confirmed. Thank you.`)}<a class="btn" href="#/seller">${p.purpose === "store_registration" ? "Go to your seller dashboard" : "Back to boosts"}</a>`
+    <div class="card stack"><dl class="facts"><div><dt>Amount</dt><dd>${money(p.amount)} (${p.currency})</dd></div><div><dt>Store</dt><dd>${p.store}</dd></div>${p.product ? html`<div><dt>${p.purpose === "ticket" ? "Tickets" : "Product"}</dt><dd>${p.product}</dd></div>` : ""}<div><dt>Reference</dt><dd>${params.reference}</dd></div><div><dt>Status</dt><dd>${badge(p.status)}</dd></div></dl>
+    ${p.status === "successful" ? html`${alertBox("success", "circle-check", html`Payment confirmed. Thank you.`)}<a class="btn" href="${p.purpose === "ticket" ? "#/tickets" : p.purpose === "store_registration" ? "#/seller" : "#/seller/boosts"}">${p.purpose === "ticket" ? "See my tickets" : p.purpose === "store_registration" ? "Go to your seller dashboard" : "Back to boosts"}</a>`
     : p.status === "pending" ? html`
       ${p.waiting ? alertBox("info", "smartphone", html`<strong>Waiting for your approval.</strong> A prompt was sent to ${p.mobile_masked}. Enter your mobile money PIN on that phone. This page updates by itself.`) : p.mobile_masked ? alertBox("warning", "clock", html`<strong>The prompt has expired.</strong> If you did not approve it, send a new one below. If you already paid, wait a minute.`) : ""}
       <form class="stack" id="pay-form"><fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Pay with</legend>
@@ -202,7 +214,7 @@ async function pay({ main, params, onLeave }) {
         <div class="field"><label class="label" for="mobile">Mobile money number</label><input class="input" id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="0991 234 567" required>
           <p class="help" style="margin:0">You will get a prompt on this phone to enter your PIN. The number can be different from your own.</p></div>
         <div id="pay-error"></div><button class="btn btn--lg" type="submit">${icon("smartphone", 18)} Pay ${money(p.amount)}</button></form>`
-    : html`<p class="muted" style="margin:0">This payment is ${p.status}. ${p.purpose === "store_registration" ? html`<button class="btn btn--sm" data-retry-pay>Start a new payment</button>` : "Request a new boost from your dashboard."}</p>`}
+    : html`<p class="muted" style="margin:0">This payment is ${p.status}. ${p.purpose === "store_registration" ? html`<button class="btn btn--sm" data-retry-pay>Start a new payment</button>` : p.purpose === "ticket" ? html`<a href="#/events">Back to events</a> to order again.` : "Request a new boost from your dashboard."}</p>`}
     <p class="help" style="margin:0">Payments are non-refundable to the extent the law allows. See the <a href="#/refunds">Refund Policy</a>.</p></div></div></section>`;
     return p;
   };
