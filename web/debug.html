@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Campus Marketplace check</title>
+<style>body{font:16px system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1rem;color:#111}input,button{font:inherit;padding:.6rem;margin:.25rem 0;width:100%;box-sizing:border-box}button{background:#0f766e;color:#fff;border:0;border-radius:8px;cursor:pointer}pre{background:#f3f4f6;padding:.75rem;border-radius:8px;white-space:pre-wrap;word-break:break-word;font-size:13px}.ok{color:#15803d}.bad{color:#b91c1c;font-weight:700}</style></head>
+<body><h1>Site check</h1>
+<p>This page tests your live site step by step. Your password is only sent to your own Supabase sign-in and is never shown or saved here.</p>
+<button id="files">1. Check which files are live</button><pre id="o1">Not run yet.</pre>
+<form id="f"><label>Email<input id="e" type="email" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><button>2. Test sign-in</button></form><pre id="o2">Not run yet.</pre>
+<p>When done, copy everything shown in the two grey boxes and send it back.</p>
+<script src="js/config.js"></script><script src="js/vendor/supabase.js"></script>
+<script type="module">
+const $ = (id) => document.getElementById(id), line = (el, ok, msg) => { el.insertAdjacentHTML("beforeend", `<span class="${ok ? "ok" : "bad"}">${ok ? "OK  " : "FAIL"}</span> ${String(msg).replace(/</g, "&lt;")}\n`); };
+const C = window.CAMPUS_CONFIG || {};
+$("files").onclick = async () => { const o = $("o1"); o.textContent = "";
+  line(o, !!C.SUPABASE_URL && /^https:\/\/.+supabase\.co$/.test(C.SUPABASE_URL), "config.js: " + (C.SUPABASE_URL || "missing") + ", anon key " + (C.SUPABASE_ANON_KEY && C.SUPABASE_ANON_KEY.length > 100 ? "present" : "MISSING OR TOO SHORT"));
+  const marks = { "js/app.js": "frame(path)", "js/api.js": "only replaced at the end", "js/pages/auth.js": "homeFor", "js/components.js": "appNav", "js/pages/events.js": "api_buy_tickets", "js/pages/shared.js": "p_ref", "js/pages/buyer.js": "api_update_profile" };
+  for (const [f, mark] of Object.entries(marks)) {
+    try { const live = await (await fetch(f + "?x=" + Date.now(), { cache: "no-store" })).text(), cached = await (await fetch(f)).text();
+      line(o, live.includes(mark), `${f}: ${live.includes(mark) ? "new version on the server" : "OLD or wrong file on the server"}${cached === live ? "" : "  (your browser has a stale copy: reload with Ctrl+Shift+R)"}`); } catch (e) { line(o, false, f + ": " + e.message); } }
+  for (const f of ["api.js", "ui.js", "components.js", "pages/shared.js", "pages/public.js", "pages/auth.js", "pages/buyer.js", "pages/seller.js", "pages/admin.js", "pages/events.js"]) {
+    try { await import("./js/" + f); line(o, true, "loads: " + f); } catch (e) { line(o, false, "does not load: " + f + " -> " + e.message); } }
+};
+$("f").onsubmit = async (ev) => { ev.preventDefault(); const o = $("o2"); o.textContent = "";
+  const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  const t0 = Date.now(), lap = () => ` (${Date.now() - t0} ms)`;
+  const si = await Promise.race([sb.auth.signInWithPassword({ email: $("e").value.trim().toLowerCase(), password: $("p").value }), new Promise((r) => setTimeout(() => r({ error: { message: "no answer after 20 seconds" } }), 20000))]);
+  if (si.error) { line(o, false, "sign-in: " + si.error.message + (si.error.status ? " [" + si.error.status + "]" : "") + lap()); return; }
+  line(o, true, "sign-in accepted, user " + si.data.user.id.slice(0, 8) + "..., email confirmed: " + !!si.data.user.email_confirmed_at + lap());
+  const call = async (name, args = {}) => { const r = await sb.rpc(name, args); line(o, !r.error, `${name}: ` + (r.error ? `${r.error.message} [${r.status}] ${r.error.code || ""}` : r.data === null ? "returned nothing (null)" : "ok, " + JSON.stringify(r.data).slice(0, 90)) + lap()); return r; };
+  const me = await call("api_me");
+  if (me.data) line(o, true, `profile: role=${me.data.role}, admin=${me.data.is_admin}, store=${me.data.store ? me.data.store.status : "none"}`);
+  else line(o, false, "api_me gave no profile: this is why the site thinks you are signed out");
+  for (const [n, a] of [["api_conversations"], ["api_my_orders"], ["api_events", { p_q: "", p_page: 1 }], ["api_my_tickets"], ["api_notifications"]]) await call(n, a || {});
+  line(o, true, "done");
+};
+</script></body></html>

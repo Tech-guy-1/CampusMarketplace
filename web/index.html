@@ -19,6 +19,12 @@
   <div id="footer"></div>
   <dialog id="dialog" class="dialog"></dialog>
   <noscript><p style="padding:1rem">This site needs JavaScript to run.</p></noscript>
+  <script>
+    // If anything crashes, say so on screen instead of failing silently.
+    function crashBanner(m) { var d = document.createElement("div"); d.setAttribute("role", "alert"); d.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99;background:#b91c1c;color:#fff;padding:.6rem 1rem;font:14px system-ui"; d.textContent = "Something broke: " + m + " (send this to support)"; document.body.appendChild(d); }
+    window.addEventListener("error", function (e) { crashBanner(e.message); });
+    window.addEventListener("unhandledrejection", function (e) { crashBanner((e.reason && e.reason.message) || e.reason); });
+  </script>
   <script src="js/config.js"></script>
   <script src="js/vendor/supabase.js"></script>
   <script src="js/vendor/qrcode.js"></script>
