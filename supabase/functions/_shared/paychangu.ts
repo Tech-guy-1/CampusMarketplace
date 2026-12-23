@@ -72,8 +72,10 @@ export async function readCharge(chargeId: string, expected: { amount: number; c
   const data = body?.data ?? {};
   const remote = String(data.status ?? "").toLowerCase();
   if (["success", "successful", "completed", "paid"].includes(remote)) {
-    const same = Number(data.amount) === Number(expected.amount) && String(data.currency ?? expected.currency).toUpperCase() === expected.currency;
-    if (!same) { console.error("Amount or currency mismatch for", chargeId, data.amount, data.currency); return { status: "pending", txref: "" }; }
+    // PayChangu writes the Malawi kwacha as "MK" in its replies (we send and store "MWK"), so both mean the same thing.
+    const money = (c: unknown) => { const u = String(c ?? "").trim().toUpperCase(); return u === "MK" || u === "" ? "MWK" : u; };
+    const same = Number(data.amount) === Number(expected.amount) && money(data.currency) === money(expected.currency);
+    if (!same) { console.error("Amount or currency mismatch for", chargeId, "asked:", expected.amount, expected.currency, "got:", data.amount, data.currency); return { status: "pending", txref: "" }; }
     return { status: "successful", txref: String(data.trans_id ?? data.ref_id ?? chargeId) };
   }
   if (["failed", "fail", "declined", "rejected", "expired", "error"].includes(remote)) return { status: "failed", txref: "" };
