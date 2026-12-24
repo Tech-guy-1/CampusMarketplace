@@ -86,7 +86,7 @@ export function navItems(me) {
   const buy = [["/account", "Home", "house"], ["/marketplace", "Marketplace", "shopping-bag"], ["/messages", "Messages", "messages-square", "m"],
     ["/account/orders", "My orders", "package"], ["/tickets", "My tickets", "ticket"], ["/account/saved", "Saved", "heart"], ["/account/notifications", "Notifications", "bell", "n"]];
   if (me.role === "seller") return [["/seller", "Dashboard", "layout-dashboard"], ...buy.slice(1, 4), ["/seller", "Dashboard", "layout-dashboard"], ["/seller/products", "Products", "package-open"], ["/seller/orders", "Orders", "clipboard-list"],
-    ["/seller/scan", "Scan tickets", "scan-line"], ["/seller/boosts", "Boosts", "zap"], ["/seller/stats", "Statistics", "chart-column"], ["/seller/store", "Store settings", "settings"],
+    ["/seller/events/new", "Create an event", "ticket"], ["/seller/scan", "Scan tickets", "scan-line"], ["/seller/boosts", "Boosts", "zap"], ["/seller/stats", "Statistics", "chart-column"], ["/seller/store", "Store settings", "settings"],
     ["/account/orders", "My purchases", "shopping-cart"], ["/tickets", "My tickets", "ticket"], ["/account/saved", "Saved", "heart"], ["/account/notifications", "Notifications", "bell", "n"], ["/profile", "Profile", "user"]];
   return [...buy, ["/sell", "Open a store", "store"], ["/profile", "Profile", "user"]];
 }

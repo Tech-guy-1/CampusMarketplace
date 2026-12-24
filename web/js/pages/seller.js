@@ -29,6 +29,7 @@ async function overview({ main }) {
   const [st, orders, evs] = await Promise.all([rpc("api_seller_stats"), rpc("api_seller_orders"), rpc("api_my_events").catch(() => [])]);
   const open = orders.filter((o) => ["pending", "accepted", "ready"].includes(o.status));
   page(main, s.name, "Your store at a glance.", "/seller", html`
+    <div class="card cluster" style="justify-content:space-between;align-items:center"><div><strong>Selling tickets to an event?</strong><br><span class="muted">Create an event, pick a ticket design, set your prices and publish. It appears in the marketplace and buyers pay on the spot.</span></div><a class="btn" href="#/seller/events/new">${icon("ticket", 16)} Create an event</a></div>
     <div class="stats"><div class="stat"><strong>${st.products.active}</strong><span>Live products</span></div><div class="stat"><strong>${open.length}</strong><span>Open orders</span></div>
       <div class="stat"><strong>${st.views}</strong><span>Views</span></div><div class="stat"><strong>${money(st.sales)}</strong><span>Completed sales</span></div></div>
     ${card("Orders to deal with", open.length ? orderTable(open.slice(0, 8), "/seller/orders") : empty("clipboard-list", "No open orders", "New orders will appear here."))}
@@ -39,7 +40,7 @@ async function overview({ main }) {
 async function products({ main, reload }) {
   const s = await activeStore(main); if (!s) return;
   const list = await rpc("api_my_products");
-  page(main, "Products", "Draft products are only visible to you.", "/seller/products", html`<div><a class="btn" href="#/seller/products/new">${icon("plus", 16)} Add a product</a></div>
+  page(main, "Products", "Draft products are only visible to you.", "/seller/products", html`<div><a class="btn" href="#/seller/products/new">${icon("plus", 16)} Add a product</a><a class="btn btn--secondary" href="#/seller/events/new" style="margin-left:.5rem">${icon("ticket", 16)} Create an event</a></div>
     ${list.length ? table(["", "Product", "Price", "Stock", "Status", "Views", ""], list.map((p) => html`<tr><td><span class="thumb" style="width:3rem;height:3rem;display:block">${thumb({ ...p, category: null })}</span></td>
       <td><a href="#/product/${p.slug}">${p.title}</a>${p.boost ? html` <span class="badge badge--brand">Boosted</span>` : ""}</td><td>${money(p.price)}</td><td>${p.stock}</td><td>${badge(p.status)}</td><td>${p.views}</td>
       <td><div class="cluster"><a class="btn btn--secondary btn--sm" href="#/seller/products/${p.id}/edit">Edit</a>
