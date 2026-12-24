@@ -10,11 +10,10 @@ export const thumb = (p) => p.cover
   ? html`<img src="${imgUrl(p.cover, true)}" alt="${p.title}" loading="lazy" decoding="async" width="320" height="240">`
   : icon(p.category?.icon || "tag", 44);
 
-export function productCard(p, sponsored = false) {
+export function productCard(p) {
   return html`<a class="product-card" href="#/product/${p.slug}">
     <div class="thumb tone-${p.category?.tone || 1}">${thumb(p)}</div>
     <div class="product-card__body">
-      ${sponsored || p.boosted ? html`<span class="badge badge--brand">Sponsored</span>` : ""}
       <h3 class="product-card__title">${p.title}</h3>
       <span class="product-card__store">${icon("store", 12)} ${p.store.name}${verifiedBadge(p.store.verified)}</span>
       <div class="product-card__foot"><span class="price">${money(p.price)}</span>
@@ -101,11 +100,12 @@ export function appNav(route) {
   const best = items.filter(([p]) => (p === "/" ? path === "/" : path === p || path.startsWith(p + "/"))).sort((a, b) => b[0].length - a[0].length)[0];
   const cur = (p) => (best && best[0] === p ? 'aria-current="page"' : "");
   const bdg = (k) => (k && badges[k] ? html`<span class="count-badge">${badges[k]}</span>` : "");
-  const link = ([p, l, i, k]) => html`<a class="appnav__link" href="#${p}" ${raw(cur(p))}>${icon(i, 18)}<span>${l}</span>${bdg(k)}</a>`;
+  const link = ([p, l, i, k]) => html`<a class="appnav__link" href="#${p}" title="${l}" ${raw(cur(p))}>${icon(i, 18)}<span>${l}</span>${bdg(k)}</a>`;
   const seen = new Set();
   const list = items.filter(([p, l]) => !seen.has(p + l) && seen.add(p + l));
   const menuBadge = badges.n + (me.is_admin ? 0 : 0);
   return html`<aside class="appnav" id="appnav" aria-label="Main menu">
+    <button class="appnav__toggle" type="button" data-side-toggle aria-label="Collapse or expand the menu" title="Collapse or expand the menu">${icon("menu", 20)}</button>
     <a class="appnav__brand" href="#${me.is_admin ? "/manage" : me.role === "seller" ? "/seller" : "/account"}"><img src="img/logo.svg" alt="" width="27" height="32"><span>${SITE_NAME}</span></a>
     <nav class="appnav__list">${list.map(link)}</nav>
     <a class="appnav__me" href="#/profile" ${raw(path === "/profile" ? 'aria-current="page"' : "")}>${avatarOf(me, 36)}<span><strong>${me.full_name || "Your profile"}</strong><small>${me.is_admin ? "Administrator" : me.role === "seller" ? "Store owner" : "Buyer"}</small></span></a>

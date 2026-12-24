@@ -29,18 +29,17 @@ async function overview({ main }) {
   const [st, orders, evs] = await Promise.all([rpc("api_seller_stats"), rpc("api_seller_orders"), rpc("api_my_events").catch(() => [])]);
   const open = orders.filter((o) => ["pending", "accepted", "ready"].includes(o.status));
   page(main, s.name, "Your store at a glance.", "/seller", html`
-    <div class="card cluster" style="justify-content:space-between;align-items:center"><div><strong>Selling tickets to an event?</strong><br><span class="muted">Create an event, pick a ticket design, set your prices and publish. It appears in the marketplace and buyers pay on the spot.</span></div><a class="btn" href="#/seller/events/new">${icon("ticket", 16)} Create an event</a></div>
     <div class="stats"><div class="stat"><strong>${st.products.active}</strong><span>Live products</span></div><div class="stat"><strong>${open.length}</strong><span>Open orders</span></div>
-      <div class="stat"><strong>${st.views}</strong><span>Views</span></div><div class="stat"><strong>${money(st.sales)}</strong><span>Completed sales</span></div></div>
+      <div class="stat"><strong>${st.views}</strong><span>Views</span></div></div>
     ${card("Orders to deal with", open.length ? orderTable(open.slice(0, 8), "/seller/orders") : empty("clipboard-list", "No open orders", "New orders will appear here."))}
     ${evs.length ? card("Your event tickets", html`<div class="stack">${evs.slice(0, 5).map((e) => html`<a class="inbox-row" href="#/seller/events/${e.id}"><span><strong>${e.title}</strong> ${badge(e.status)}<br><span class="muted">${dateTime(e.starts_at)}</span></span><span>${e.sold} of ${e.capacity} sold</span></a>`)}</div>`) : ""}
-    <div class="cluster"><a class="btn" href="#/seller/products/new">${icon("plus", 16)} Add a product</a><a class="btn btn--secondary" href="#/seller/events/new">${icon("ticket", 16)} Sell event tickets</a>${evs.length ? html`<a class="btn btn--secondary" href="#/seller/scan">${icon("scan-line", 16)} Scan tickets</a>` : ""}<a class="btn btn--secondary" href="#/store/${s.slug}">View my public store</a></div>`);
+    <div class="cluster"><a class="btn" href="#/seller/products/new">${icon("plus", 16)} Add a product</a>${evs.length ? html`<a class="btn btn--secondary" href="#/seller/scan">${icon("scan-line", 16)} Scan tickets</a>` : ""}<a class="btn btn--secondary" href="#/store/${s.slug}">View my public store</a></div>`);
 }
 
 async function products({ main, reload }) {
   const s = await activeStore(main); if (!s) return;
   const list = await rpc("api_my_products");
-  page(main, "Products", "Draft products are only visible to you.", "/seller/products", html`<div><a class="btn" href="#/seller/products/new">${icon("plus", 16)} Add a product</a><a class="btn btn--secondary" href="#/seller/events/new" style="margin-left:.5rem">${icon("ticket", 16)} Create an event</a></div>
+  page(main, "Products", "Draft products are only visible to you.", "/seller/products", html`<div><a class="btn" href="#/seller/products/new">${icon("plus", 16)} Add a product</a></div>
     ${list.length ? table(["", "Product", "Price", "Stock", "Status", "Views", ""], list.map((p) => html`<tr><td><span class="thumb" style="width:3rem;height:3rem;display:block">${thumb({ ...p, category: null })}</span></td>
       <td><a href="#/product/${p.slug}">${p.title}</a>${p.boost ? html` <span class="badge badge--brand">Boosted</span>` : ""}</td><td>${money(p.price)}</td><td>${p.stock}</td><td>${badge(p.status)}</td><td>${p.views}</td>
       <td><div class="cluster"><a class="btn btn--secondary btn--sm" href="#/seller/products/${p.id}/edit">Edit</a>
@@ -66,15 +65,33 @@ async function productForm({ main, params }) {
     <div class="field"><label class="label" for="condition">Condition</label><select class="input" id="condition" name="condition">${Object.entries(CONDITIONS).map(([k, l]) => html`<option value="${k}" ${sel(v.condition, k)}>${l}</option>`)}</select></div>
     <div class="field"><label class="label" for="stock">Stock</label><input class="input" id="stock" name="stock" type="number" min="0" step="1" value="${v.stock}" required></div>
     <div class="field"><label class="label" for="status">Visibility</label><select class="input" id="status" name="status"><option value="active" ${sel(v.status, "active")}>Published</option><option value="draft" ${sel(v.status, "draft")}>Draft (only you)</option><option value="unavailable" ${sel(v.status, "unavailable")}>Unavailable</option></select></div>
-    <div id="form-error"></div><div class="cluster"><button class="btn" type="submit">${p ? "Save changes" : "Save and add pictures"}</button><a class="btn btn--secondary" href="#/seller/products">Cancel</a></div></form>
+    ${p ? "" : html`<div class="field"><span class="label">Pictures <span class="optional">up to 6, first is the cover</span></span>
+      <p class="muted" style="margin:0 0 .5rem">Pictures are shrunk on your device before upload. Do not upload pictures of people.</p>
+      <div class="image-row" id="new-images"></div>
+      <label class="btn btn--secondary btn--sm" for="new-pic" style="width:fit-content">${icon("image-plus", 14)} Choose pictures</label><input id="new-pic" type="file" accept="image/png,image/jpeg,image/webp" multiple class="visually-hidden"></div>`}
+    <div id="form-error"></div><div class="cluster"><button class="btn" type="submit">${p ? "Save changes" : "Save"}</button><a class="btn btn--secondary" href="#/seller/products">Cancel</a></div></form>
   ${p ? card("Pictures", html`<p class="muted" style="margin:0">Up to 6. The first picture is the cover. Pictures are shrunk on your device before upload.</p>
     <div class="image-row" id="images">${p.images.map((im, i) => html`<div class="image-tile"><img src="${imgUrl(im.image, true)}" alt="Picture ${i + 1}" width="96" height="96">
       <div class="cluster">${i > 0 ? html`<button class="btn btn--ghost btn--sm" data-cover="${im.id}">Make cover</button>` : html`<span class="badge">Cover</span>`}<button class="btn btn--ghost btn--sm" data-remove="${im.id}">Remove</button></div></div>`)}</div>
     ${p.images.length < 6 ? html`<div class="field"><label class="btn btn--secondary btn--sm" for="pic" style="width:fit-content">${icon("image-plus", 14)} Add pictures</label><input id="pic" type="file" accept="image/png,image/jpeg,image/webp" multiple class="visually-hidden"></div>` : ""}<div id="pic-error"></div>`) : ""}`);
   const form = main.querySelector("#product-form");
+  // New product: choose pictures right here and see them before saving.
+  let chosen = [];
+  const newPic = main.querySelector("#new-pic"), tiles = main.querySelector("#new-images");
+  const drawChosen = () => { if (!tiles) return;
+    tiles.innerHTML = chosen.map((c, i) => `<div class="image-tile"><img src="${c.url}" alt="Picture ${i + 1}" width="96" height="96"><div class="cluster">${i === 0 ? '<span class="badge">Cover</span>' : `<button type="button" class="btn btn--ghost btn--sm" data-first="${i}">Make cover</button>`}<button type="button" class="btn btn--ghost btn--sm" data-drop="${i}">Remove</button></div></div>`).join(""); };
+  if (newPic) {
+    newPic.addEventListener("change", () => { for (const f of [...newPic.files]) if (chosen.length < 6) chosen.push({ file: f, url: URL.createObjectURL(f) }); newPic.value = ""; drawChosen(); });
+    on(main, "click", "[data-drop]", (e, b) => { const [c] = chosen.splice(Number(b.dataset.drop), 1); URL.revokeObjectURL(c.url); drawChosen(); });
+    on(main, "click", "[data-first]", (e, b) => { const [c] = chosen.splice(Number(b.dataset.first), 1); chosen.unshift(c); drawChosen(); });
+  }
   form.addEventListener("submit", async (e) => { e.preventDefault(); const d = formData(form);
     try { const r = await busy(form.querySelector("button[type=submit]"), () => rpc("api_save_product", { p_id: id || null, p_title: d.title, p_description: d.description, p_price: Number(d.price), p_category: Number(d.category), p_condition: d.condition, p_stock: Number(d.stock), p_status: d.status }));
-      toast("Saved.", "success"); nav(id ? "/seller/products" : `/seller/products/${r.id}/edit`); } catch (x) { main.querySelector("#form-error").innerHTML = alertBox("error", "circle-alert", x.message); } });
+      if (!id && chosen.length) {
+        try { for (const c of chosen) { const im = await busy(form.querySelector("button[type=submit]"), () => uploadPicture(c.file)); await rpc("api_add_product_image", { p_product: r.id, p_image: im }); } }
+        catch (x) { toast("Saved, but a picture did not upload: " + x.message, "error"); nav(`/seller/products/${r.id}/edit`); return; }
+      }
+      toast("Saved.", "success"); nav("/seller/products"); } catch (x) { main.querySelector("#form-error").innerHTML = alertBox("error", "circle-alert", x.message); } });
   const again = () => nav(`/seller/products/${id}/edit?t=${Date.now()}`);
   const pic = main.querySelector("#pic");
   if (pic) pic.addEventListener("change", async () => { const files = [...pic.files].slice(0, 6 - p.images.length); const err = main.querySelector("#pic-error"); err.innerHTML = alertBox("info", "upload", "Uploading...").toString();
@@ -104,9 +121,9 @@ async function order({ main, params, reload }) {
 async function boosts({ main, reload }) {
   const s = await activeStore(main); if (!s) return;
   const b = await rpc("api_boosts");
-  page(main, "Boosts", `A boost puts one product in the Sponsored area for ${b.days} days. It costs ${money(b.fee)}, and starts only after the payment is confirmed.`, "/seller/boosts", html`
+  page(main, "Boosts", `A boost puts one product in Trending now at the top of the marketplace for ${b.days} days. Only 20 products can be trending at once; extra boosts wait for a free slot and start by themselves. It costs ${money(b.fee)}, and starts only after the payment is confirmed.`, "/seller/boosts", html`
     ${card("Boost a product", b.eligible.length ? html`<form id="boost-form" class="cluster"><label class="visually-hidden" for="bp">Product</label><select class="input" id="bp" name="p" style="max-width:22rem">${b.eligible.map((p) => html`<option value="${p.id}">${p.title}</option>`)}</select><button class="btn" type="submit">Continue to payment</button></form>` : html`<p class="muted" style="margin:0">No eligible products. Publish a product that does not already have a boost.</p>`)}
-    ${card("Your boosts", b.boosts.length ? table(["Product", "Status", "Ends", "Payment", ""], b.boosts.map((x) => html`<tr><td>${x.product_title}</td><td>${badge(x.status)}</td><td>${x.status === "active" ? date(x.expires_at) : ""}</td><td>${x.payment ? badge(x.payment.status) : ""}</td>
+    ${card("Your boosts", b.boosts.length ? table(["Product", "Status", "Ends", "Payment", ""], b.boosts.map((x) => html`<tr><td>${x.product_title}</td><td>${badge(x.status)}</td><td>${x.status === "active" ? date(x.expires_at) : x.status === "queued" ? "Waiting for a free slot" : ""}</td><td>${x.payment ? badge(x.payment.status) : ""}</td>
       <td>${x.status === "pending" ? html`<a class="btn btn--secondary btn--sm" href="#/pay/${x.payment.reference}">Pay</a> <button class="btn btn--ghost btn--sm" data-cancel="${x.id}">Cancel</button>` : ""}</td></tr>`)) : html`<p class="muted" style="margin:0">No boosts yet.</p>`)}`);
   const f = main.querySelector("#boost-form");
   if (f) f.addEventListener("submit", async (e) => { e.preventDefault(); try { const r = await busy(f.querySelector("button"), () => rpc("api_request_boost", { p_product: f.p.value })); nav(`/pay/${r.payment}`); } catch (x) { toast(x.message, "error"); } });
@@ -116,7 +133,7 @@ async function boosts({ main, reload }) {
 async function stats({ main }) {
   const s = await activeStore(main); if (!s) return;
   const st = await rpc("api_seller_stats");
-  page(main, "Statistics", "", "/seller/stats", html`<div class="stats"><div class="stat"><strong>${st.products.total}</strong><span>Products</span></div><div class="stat"><strong>${st.views}</strong><span>Total views</span></div><div class="stat"><strong>${money(st.sales)}</strong><span>Completed sales</span></div></div>
+  page(main, "Statistics", "", "/seller/stats", html`<div class="stats"><div class="stat"><strong>${st.products.total}</strong><span>Products</span></div><div class="stat"><strong>${st.views}</strong><span>Total views</span></div></div>
     ${card("Orders by status", Object.keys(st.orders).length ? table(["Status", "Orders"], Object.entries(st.orders).map(([k, n]) => html`<tr><td>${badge(k)}</td><td>${n}</td></tr>`)) : html`<p class="muted" style="margin:0">No orders yet.</p>`)}
     ${card("Most viewed products", st.top.length ? table(["Product", "Views"], st.top.map((t) => html`<tr><td>${t.title}</td><td>${t.views}</td></tr>`)) : html`<p class="muted" style="margin:0">No products yet.</p>`)}`);
 }
@@ -127,7 +144,7 @@ async function storeSettings({ main }) {
   page(main, "Store settings", "Your store name is fixed. Contact support to change it.", "/seller/store", card("", html`<form id="store-form" class="stack">
     <div class="field"><span class="label">Store name</span><div class="cluster">${storeMark(s.name, s.logo)}<strong>${s.name}${verifiedBadge(s.verified)}</strong></div></div>
     <div class="field"><label class="label" for="description">Description</label><textarea class="textarea" id="description" name="description" rows="3" maxlength="300" required>${s.description}</textarea></div>
-    <div class="field"><label class="label" for="location">Where on campus</label><input class="input" id="location" name="location" value="${s.location}" maxlength="80"></div>
+    <div class="field"><label class="label" for="location">Where on campus</label><input class="input" id="location" name="location" value="${s.location}" maxlength="80" placeholder="e.g. Main campus H1R20 / City campus"></div>
     <div class="field"><span class="label">Logo</span><input id="logo" type="file" accept="image/png,image/jpeg,image/webp">${s.logo ? html`<label style="display:flex;gap:.5rem"><input type="checkbox" id="rm"> Remove current logo</label>` : ""}</div>
     <div id="s-error"></div><button class="btn" type="submit">Save</button></form>`));
   const f = main.querySelector("#store-form");

@@ -80,7 +80,7 @@ async function events({ main, query, reload }) {
 async function boosts({ main, reload }) {
   const list = await rpc("api_admin_boosts");
   page(main, "Boosts", "", "/manage/boosts", list.length ? html`${table(["Product", "Store", "Status", "Ends", "Payment", ""], list.map((x) => html`<tr><td>${x.product_title}</td><td>${x.store}</td><td>${badge(x.status)}</td><td>${x.status === "active" ? dateTime(x.expires_at) : ""}</td><td>${x.payment ? badge(x.payment.status) : ""}</td>
-    <td>${["pending", "active"].includes(x.status) ? html`<button class="btn btn--secondary btn--sm" data-id="${x.id}">Cancel</button>` : ""}</td></tr>`))}` : empty("rocket", "No boosts", "Boosts appear when sellers request them."));
+    <td>${["pending", "queued", "active"].includes(x.status) ? html`<button class="btn btn--secondary btn--sm" data-id="${x.id}">Cancel</button>` : ""}</td></tr>`))}` : empty("rocket", "No boosts", "Boosts appear when sellers request them."));
   on(main, "click", "[data-id]", (e, b) => act("Cancel this boost", "Write the reason. This is recorded in the audit log.", "Cancel boost", "api_admin_boost_cancel", { p_id: b.dataset.id }, reload));
 }
 

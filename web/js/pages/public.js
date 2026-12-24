@@ -28,8 +28,8 @@ async function home({ main }) {
 </div></section>
 <section class="band"><div class="container"><div class="section-head"><div><h2>Browse by category</h2><p>Jump straight to what you need.</p></div></div>
   <div class="category-grid">${cats.map((c) => html`<a class="category-tile tone-${c.tone}" href="#/marketplace?category=${c.slug}"><span class="category-tile__icon">${icon(c.icon, 20)}</span><span><strong>${c.name}</strong><span>${plural(c.count, "listing")}</span></span></a>`)}</div></div></section>
-${d.boosted.length ? html`<section class="band" aria-label="Sponsored listings"><div class="container"><div class="section-head"><div><h2>Sponsored listings</h2><p>Promoted by their sellers. Paid placement.</p></div></div>
-  <div class="product-grid">${d.boosted.map((p) => productCard(p, true))}</div></div></section>` : ""}
+${d.boosted.length ? html`<section class="band" aria-label="Trending now"><div class="container"><div class="section-head"><div><h2>Trending now 🔥</h2></div><a class="btn btn--secondary" href="#/marketplace">See all ${icon("arrow-right", 16, "icon--nudge")}</a></div>
+  <div class="product-grid">${d.boosted.map((p) => productCard(p))}</div></div></section>` : ""}
 <section class="band"><div class="container"><div class="section-head"><div><h2>Latest listings</h2><p>Fresh from campus stores.</p></div><a class="btn btn--secondary" href="#/marketplace">Browse everything ${icon("arrow-right", 16, "icon--nudge")}</a></div>
   ${d.latest.length ? html`<div class="product-grid">${d.latest.map((p) => productCard(p))}</div>` : empty("package-open", "No listings yet", "Be the first to open a store and list something.")}</div></section>
 <section class="band"><div class="container"><div class="section-head"><div><h2>How it works</h2></div></div><ol class="steps">
@@ -57,10 +57,13 @@ async function marketplace({ main, query }) {
     <div id="results" aria-live="polite"></div></div></div></section>`;
   const results = main.querySelector("#results"), form = main.querySelector("#filter-form");
   // Event tickets sit in the marketplace too, so people can buy a ticket without leaving it.
-  if (!f.q && !f.category && !f.condition && !f.min && !f.max && f.page === 1) rpc("api_events", { p_q: "", p_page: 1 }).then((ev) => {
-    if (!ev.items.length || !main.isConnected) return;
-    main.querySelector(".container").insertAdjacentHTML("afterbegin", html`<section aria-labelledby="ev-h" class="stack" style="margin-bottom:var(--space-6)"><div class="cluster" style="justify-content:space-between"><h2 id="ev-h" style="margin:0">Event tickets</h2><a href="#/events">See all events</a></div><div class="event-grid" style="margin-top:0">${ev.items.slice(0, 6).map(eventCard)}</div></section>`.toString());
-  }).catch(() => {});
+  if (f.page === 1) Promise.all([rpc("api_trending").catch(() => []), (!f.q && !f.category && !f.condition && !f.min && !f.max) ? rpc("api_events", { p_q: "", p_page: 1 }).catch(() => ({ items: [] })) : { items: [] }]).then(([tr, ev]) => {
+    if (!main.isConnected) return;
+    const box = main.querySelector(".container");
+    if (ev.items.length) box.insertAdjacentHTML("afterbegin", html`<section aria-labelledby="ev-h" class="stack" style="margin-bottom:var(--space-6)"><div class="cluster" style="justify-content:space-between"><h2 id="ev-h" style="margin:0">Event tickets</h2><a href="#/events">See all events</a></div><div class="event-grid" style="margin-top:0">${ev.items.slice(0, 6).map(eventCard)}</div></section>`.toString());
+    // Trending now is always the first thing on the page
+    if (tr.length) box.insertAdjacentHTML("afterbegin", html`<section aria-labelledby="tr-h" class="stack" style="margin-bottom:var(--space-6)"><h2 id="tr-h" style="margin:0">Trending now 🔥</h2><div class="product-grid">${tr.map((p) => productCard(p))}</div></section>`.toString());
+  });
   const go = (extra = {}) => { const v = { ...formData(form), sort: f.sort, ...extra }; const qs = new URLSearchParams(Object.entries(v).filter(([, x]) => x !== "" && x != null && !(x === "newest") && !(x === 1))); nav("/marketplace" + (qs.toString() ? "?" + qs : "")); };
   form.addEventListener("submit", (e) => { e.preventDefault(); go({ page: 1 }); });
   form.addEventListener("change", (e) => { if (e.target.type === "radio") go({ page: 1 }); });
@@ -70,7 +73,6 @@ async function marketplace({ main, query }) {
   catch (e) { results.innerHTML = alertBox("error", "circle-alert", e.message); return; }
   results.innerHTML = html`<div class="results-bar"><span class="results-count">${plural(r.total, "listing")}</span>
     <label class="sort"><span class="visually-hidden">Sort by</span><select class="input" id="sort"><option value="newest" ${raw(f.sort === "newest" ? "selected" : "")}>Newest first</option><option value="price_asc" ${raw(f.sort === "price_asc" ? "selected" : "")}>Price: low to high</option><option value="price_desc" ${raw(f.sort === "price_desc" ? "selected" : "")}>Price: high to low</option></select></label></div>
-    ${r.boosted.length && f.page === 1 ? html`<div class="sponsored"><span class="sponsored__label">Sponsored</span><div class="product-grid">${r.boosted.map((p) => productCard(p, true))}</div></div>` : ""}
     ${r.items.length ? html`<div class="product-grid">${r.items.map((p) => productCard(p))}</div>` : empty("search-x", "No listings match", "Try a different search term, widen the price range or clear a filter.", html`<a class="btn btn--secondary" href="#/marketplace">Clear all filters</a>`)}
     ${r.pages > 1 ? html`<nav class="pagination" aria-label="Pages">${f.page > 1 ? html`<button class="btn btn--secondary btn--sm" data-page="${f.page - 1}">Previous</button>` : ""}<span>Page ${f.page} of ${r.pages}</span>${f.page < r.pages ? html`<button class="btn btn--secondary btn--sm" data-page="${f.page + 1}">Next</button>` : ""}</nav>` : ""}`;
   results.querySelector("#sort").addEventListener("change", (e) => { f.sort = e.target.value; go({ page: 1 }); });
@@ -109,7 +111,7 @@ async function product({ main, params }) {
     <div class="thumb thumb--lg tone-${p.category.tone}">${imgs.length ? html`<img src="${imgUrl(imgs[0])}" alt="${p.title}" data-gallery-main fetchpriority="high" decoding="async">` : icon(p.category.icon, 44)}</div>
     ${imgs.length > 1 ? html`<div class="gallery-thumbs" role="list">${imgs.map((id, i) => html`<button class="gallery-thumb" type="button" role="listitem" data-gallery-src="${imgUrl(id)}" aria-current="${i === 0}" aria-label="Show photo ${i + 1}"><img src="${imgUrl(id, true)}" alt="" loading="lazy"></button>`)}</div>` : ""}</div>
   <div class="detail__info"><div class="cluster"><span class="badge badge--brand">${p.category.name}</span><span class="badge">${CONDITIONS[p.condition]}</span>
-    ${p.stock > 0 ? html`<span class="badge badge--success">${p.stock} in stock</span>` : html`<span class="badge badge--danger">Sold out</span>`}${p.boosted ? html`<span class="badge badge--brand">Sponsored</span>` : ""}</div>
+    ${p.stock > 0 ? html`<span class="badge badge--success">${p.stock} in stock</span>` : html`<span class="badge badge--danger">Sold out</span>`}</div>
     <h1>${p.title}</h1><p class="price price--xl" style="margin:0">${money(p.price)}</p>
     ${orderBox}
     ${!p.is_owner && p.status === "active" && !(me && me.is_admin) ? html`<button class="btn btn--secondary btn--block" type="button" data-ask>${icon("messages-square", 16)} Message the seller</button>` : ""}
@@ -179,7 +181,7 @@ async function sell({ main }) {
   <form class="card stack onboard__form" id="store-form" novalidate><h2 class="card__title">Store details</h2>
     <div class="field"><label class="label" for="name">Business or brand name</label><input class="input" id="name" name="name" maxlength="60" required autocomplete="off"><div class="name-status-wrap" aria-live="polite"><span id="name-status"></span></div></div>
     <div class="field"><label class="label" for="description">Short description</label><textarea class="textarea" id="description" name="description" rows="3" maxlength="300" required></textarea><p class="help" style="margin:0"><span id="count">0</span>/300 (at least 10)</p></div>
-    <div class="field"><label class="label" for="location">Where on campus <span class="optional">optional</span></label><input class="input" id="location" name="location" maxlength="80" placeholder="e.g. Chancellor College hostels"></div>
+    <div class="field"><label class="label" for="location">Where on campus <span class="optional">optional</span></label><input class="input" id="location" name="location" maxlength="80" placeholder="e.g. Main campus H1R20 / City campus"></div>
     <div class="field"><span class="label">Logo <span class="optional">optional</span></span><div class="logo-field"><div class="logo-preview" id="logo-preview"></div><div class="logo-field__controls"><label class="btn btn--secondary btn--sm" for="logo">${icon("image-plus", 14)} Choose a picture</label><span class="logo-field__input"><input id="logo" type="file" accept="image/png,image/jpeg,image/webp"></span><span class="help">PNG, JPEG or WebP.</span></div></div></div>
     <div id="store-error"></div><button class="btn btn--lg" type="submit">Continue to payment ${icon("arrow-right", 18, "icon--nudge")}</button></form></div></div></section>`;
   const form = main.querySelector("#store-form"), status = main.querySelector("#name-status"); let timer, logoFile = null, nameOk = false;

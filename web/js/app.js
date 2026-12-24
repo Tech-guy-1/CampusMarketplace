@@ -70,6 +70,8 @@ const notFound = () => html`<div class="container page" style="max-width:36rem">
 // header behaviour (the header is redrawn on every page change, so events are delegated)
 on(document, "click", "[data-nav-toggle]", (e, b) => { const n = $("[data-nav]"); const open = n.classList.toggle("is-open"); b.setAttribute("aria-expanded", String(open)); });
 on(document, "click", "[data-signout]", async () => { await signOut(); toast("You are signed out.", "success"); nav("/"); render(); });
+try { if (localStorage.getItem("navCollapsed") === "1") document.body.classList.add("nav-collapsed"); } catch (e) {}
+on(document, "click", "[data-side-toggle]", () => { const c = document.body.classList.toggle("nav-collapsed"); try { localStorage.setItem("navCollapsed", c ? "1" : "0"); } catch (e) {} });
 on(document, "click", "[data-menu-open]", () => document.body.classList.add("menu-open"));
 on(document, "click", "[data-menu-close]", () => document.body.classList.remove("menu-open"));
 on(document, "click", "[data-retry]", () => render());

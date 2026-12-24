@@ -9,7 +9,7 @@ grant execute on function
   api_categories(), api_home(),
   api_products(text, text, text, numeric, numeric, text, integer, integer),
   api_product(text), api_store(text), api_check_store_name(text), api_me(),
-  api_events(text, integer), api_event(text)
+  api_events(text, integer), api_event(text), api_trending()
 to anon, authenticated;
 
 do $$

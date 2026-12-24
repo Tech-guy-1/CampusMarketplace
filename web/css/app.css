@@ -134,3 +134,21 @@ body.is-app .toasts { right: .75rem; }
 .legal-table { width: 100%; border-collapse: collapse; margin: 0 0 var(--space-5); font-size: var(--text-base); }
 .legal-table th, .legal-table td { text-align: left; padding: .6rem .8rem; border: 1px solid var(--line-200); color: var(--ink-700); }
 .legal-table td:last-child { text-align: right; white-space: nowrap; } .legal-table th { font-weight: 700; color: var(--ink-900); background: var(--brand-50); }
+
+/* ---- collapsible side menu (large screens) and picture tiles ---- */
+.appnav__toggle { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 8px; background: none; color: var(--ink-700); cursor: pointer; }
+.appnav__toggle:hover { background: var(--brand-50); }
+.appnav__toggle:active { background: #e6f2f1; }
+@media (min-width: 64.01rem) {
+  body.nav-collapsed .appnav { width: 4.5rem; align-items: center; }
+  body.nav-collapsed .appnav__brand span, body.nav-collapsed .appnav__link span, body.nav-collapsed .appnav__me span { display: none; }
+  body.nav-collapsed .appnav__brand { display: none; }
+  body.nav-collapsed .appnav__link { justify-content: center; position: relative; padding: .6rem; }
+  body.nav-collapsed .appnav__link .count-badge { position: absolute; top: 0; right: 0; margin: 0; }
+  body.nav-collapsed .appnav__me { padding: .35rem; }
+  body.is-app.nav-collapsed main { margin-left: 4.5rem; }
+}
+@media (max-width: 64rem) { .appnav__toggle { display: none; } }
+.image-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.image-tile { display: grid; gap: .35rem; width: 7.5rem; }
+.image-tile img { width: 6rem; height: 6rem; object-fit: cover; border-radius: 8px; border: 1px solid var(--line-200); }
