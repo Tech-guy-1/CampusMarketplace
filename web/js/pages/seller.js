@@ -26,13 +26,14 @@ export async function activeStore(main) {
 
 async function overview({ main }) {
   const s = await activeStore(main); if (!s) return;
-  const [st, orders] = await Promise.all([rpc("api_seller_stats"), rpc("api_seller_orders")]);
+  const [st, orders, evs] = await Promise.all([rpc("api_seller_stats"), rpc("api_seller_orders"), rpc("api_my_events").catch(() => [])]);
   const open = orders.filter((o) => ["pending", "accepted", "ready"].includes(o.status));
   page(main, s.name, "Your store at a glance.", "/seller", html`
     <div class="stats"><div class="stat"><strong>${st.products.active}</strong><span>Live products</span></div><div class="stat"><strong>${open.length}</strong><span>Open orders</span></div>
       <div class="stat"><strong>${st.views}</strong><span>Views</span></div><div class="stat"><strong>${money(st.sales)}</strong><span>Completed sales</span></div></div>
     ${card("Orders to deal with", open.length ? orderTable(open.slice(0, 8), "/seller/orders") : empty("clipboard-list", "No open orders", "New orders will appear here."))}
-    <div class="cluster"><a class="btn" href="#/seller/products/new">${icon("plus", 16)} Add a product</a><a class="btn btn--secondary" href="#/store/${s.slug}">View my public store</a></div>`);
+    ${evs.length ? card("Your event tickets", html`<div class="stack">${evs.slice(0, 5).map((e) => html`<a class="inbox-row" href="#/seller/events/${e.id}"><span><strong>${e.title}</strong> ${badge(e.status)}<br><span class="muted">${dateTime(e.starts_at)}</span></span><span>${e.sold} of ${e.capacity} sold</span></a>`)}</div>`) : ""}
+    <div class="cluster"><a class="btn" href="#/seller/products/new">${icon("plus", 16)} Add a product</a><a class="btn btn--secondary" href="#/seller/events/new">${icon("ticket", 16)} Sell event tickets</a>${evs.length ? html`<a class="btn btn--secondary" href="#/seller/scan">${icon("scan-line", 16)} Scan tickets</a>` : ""}<a class="btn btn--secondary" href="#/store/${s.slug}">View my public store</a></div>`);
 }
 
 async function products({ main, reload }) {

@@ -3,6 +3,7 @@ import { setTitle } from "../ui.js";
 import { rpc, fn, imgUrl, state, uploadPicture, loadMe, SITE_NAME } from "../api.js";
 import { html, raw, icon, money, esc, date, CONDITIONS, toast, on, busy, formData, nav, plural, badge, label, confirmDialog } from "../ui.js";
 import { productCard, verifiedBadge, storeMark, thumb, empty, pageHeader, alertBox } from "../components.js";
+import { renderTickets, eventCard } from "./events.js";
 
 const RECENT_KEY = "campus.recent";
 export const recentIds = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch { return []; } };
@@ -55,6 +56,11 @@ async function marketplace({ main, query }) {
       <button class="btn btn--block" type="submit">Apply filters</button></form></details>
     <div id="results" aria-live="polite"></div></div></div></section>`;
   const results = main.querySelector("#results"), form = main.querySelector("#filter-form");
+  // Event tickets sit in the marketplace too, so people can buy a ticket without leaving it.
+  if (!f.q && !f.category && !f.condition && !f.min && !f.max && f.page === 1) rpc("api_events", { p_q: "", p_page: 1 }).then((ev) => {
+    if (!ev.items.length || !main.isConnected) return;
+    main.querySelector(".container").insertAdjacentHTML("afterbegin", html`<section aria-labelledby="ev-h" class="stack" style="margin-bottom:var(--space-6)"><div class="cluster" style="justify-content:space-between"><h2 id="ev-h" style="margin:0">Event tickets</h2><a href="#/events">See all events</a></div><div class="event-grid" style="margin-top:0">${ev.items.slice(0, 6).map(eventCard)}</div></section>`.toString());
+  }).catch(() => {});
   const go = (extra = {}) => { const v = { ...formData(form), sort: f.sort, ...extra }; const qs = new URLSearchParams(Object.entries(v).filter(([, x]) => x !== "" && x != null && !(x === "newest") && !(x === 1))); nav("/marketplace" + (qs.toString() ? "?" + qs : "")); };
   form.addEventListener("submit", (e) => { e.preventDefault(); go({ page: 1 }); });
   form.addEventListener("change", (e) => { if (e.target.type === "radio") go({ page: 1 }); });
@@ -198,6 +204,12 @@ async function sell({ main }) {
 }
 
 // ---- paying with mobile money (STK push) --------------------------------------------------
+async function showTickets(main, reference) {
+  const host = main.querySelector("#tix-after"); if (!host) return;
+  try { const r = await rpc("api_my_tickets"); const mine = r.tickets.filter((t) => t.reference === reference);
+    if (!mine.length) { host.innerHTML = html`<p class="muted">Your tickets are being prepared. Open <a href="#/tickets">My tickets</a> in a moment.</p>`; return; }
+    await renderTickets(host, mine); } catch (x) { host.innerHTML = alertBox("error", "circle-alert", x.message); }
+}
 async function pay({ main, params, onLeave }) {
   setTitle("Pay");
   const draw = async () => {
@@ -206,7 +218,10 @@ async function pay({ main, params, onLeave }) {
     const what = p.purpose === "store_registration" ? "Store registration fee" : p.purpose === "ticket" ? "Event tickets" : "Product boost";
     main.innerHTML = html`<section class="page"><div class="container" style="max-width:40rem">${pageHeader(what, "", "Payment")}
     <div class="card stack"><dl class="facts"><div><dt>Amount</dt><dd>${money(p.amount)} (${p.currency})</dd></div><div><dt>Store</dt><dd>${p.store}</dd></div>${p.product ? html`<div><dt>${p.purpose === "ticket" ? "Tickets" : "Product"}</dt><dd>${p.product}</dd></div>` : ""}<div><dt>Reference</dt><dd>${params.reference}</dd></div><div><dt>Status</dt><dd>${badge(p.status)}</dd></div></dl>
-    ${p.status === "successful" ? html`${alertBox("success", "circle-check", html`Payment confirmed. Thank you.`)}<a class="btn" href="${p.purpose === "ticket" ? "#/tickets" : p.purpose === "store_registration" ? "#/seller" : "#/seller/boosts"}">${p.purpose === "ticket" ? "See my tickets" : p.purpose === "store_registration" ? "Go to your seller dashboard" : "Back to boosts"}</a>`
+    ${p.status === "successful" && p.purpose === "ticket" ? html`${alertBox("success", "circle-check", html`<strong>Payment confirmed.</strong> Your tickets are below.`)}
+      <p style="margin:0"><strong>Keep your tickets safe:</strong> take a screenshot of this page, or click the <strong>Download</strong> button under each ticket to save it as a picture. You can also find them any time in My tickets.</p>
+      <div class="ticket-list" id="tix-after"><p class="muted">Loading your tickets...</p></div><a class="btn btn--secondary" href="#/tickets">Go to My tickets</a>`
+    : p.status === "successful" ? html`${alertBox("success", "circle-check", html`Payment confirmed. Thank you.`)}<a class="btn" href="${p.purpose === "ticket" ? "#/tickets" : p.purpose === "store_registration" ? "#/seller" : "#/seller/boosts"}">${p.purpose === "ticket" ? "See my tickets" : p.purpose === "store_registration" ? "Go to your seller dashboard" : "Back to boosts"}</a>`
     : p.status === "pending" ? html`
       ${p.waiting ? alertBox("info", "smartphone", html`<strong>Waiting for your approval.</strong> A prompt was sent to ${p.mobile_masked}. Enter your mobile money PIN on that phone. This page updates by itself.`) : p.mobile_masked ? alertBox("warning", "clock", html`<strong>The prompt has expired.</strong> If you did not approve it, send a new one below. If you already paid, wait a minute.`) : ""}
       <form class="stack" id="pay-form"><fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Pay with</legend>
@@ -216,6 +231,7 @@ async function pay({ main, params, onLeave }) {
         <div id="pay-error"></div><button class="btn btn--lg" type="submit">${icon("smartphone", 18)} Pay ${money(p.amount)}</button></form>`
     : html`<p class="muted" style="margin:0">This payment is ${p.status}. ${p.purpose === "store_registration" ? html`<button class="btn btn--sm" data-retry-pay>Start a new payment</button>` : p.purpose === "ticket" ? html`<a href="#/events">Back to events</a> to order again.` : "Request a new boost from your dashboard."}</p>`}
     <p class="help" style="margin:0">Payments are non-refundable to the extent the law allows. See the <a href="#/refunds">Refund Policy</a>.</p></div></div></section>`;
+    if (p.status === "successful" && p.purpose === "ticket") showTickets(main, params.reference);
     return p;
   };
   let p = await draw(); if (!p) return;

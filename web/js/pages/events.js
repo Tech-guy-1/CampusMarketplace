@@ -3,30 +3,28 @@ import { setTitle } from "../ui.js";
 import { rpc, state, toast, on, busy, formData, nav, confirmDialog, money, dateTime, badge, html, raw, icon, empty, alertBox, shell, table, card, pager } from "./shared.js";
 import { imgUrl, uploadPicture } from "../api.js";
 import { storeMark, verifiedBadge } from "../components.js";
+import { drawTicket, fromTicket, fileName, download, DESIGNS, ACCENTS, accentOf } from "../ticket.js";
 import { activeStore } from "./seller.js";
 
-export const DESIGNS = { classic: ["Classic teal", "#0f766e"], midnight: ["Midnight", "#1e293b"], forest: ["Forest", "#166534"], sunrise: ["Sunrise", "#b45309"], berry: ["Berry", "#9d174d"] };
-const colour = (d) => (DESIGNS[d] || DESIGNS.classic)[1];
+const colour = (e) => accentOf(e);
 const TZ_OFFSET = "+02:00"; // Malawi has no daylight saving
 const toIso = (v) => (v ? new Date(v + ":00" + TZ_OFFSET).toISOString() : null);
 const toLocal = (iso) => (iso ? new Date(new Date(iso).getTime() + 2 * 3600e3).toISOString().slice(0, 16) : "");
-const dashed = (c) => String(c).match(/.{1,4}/g).join("-");
 
-function qrSvg(text, cell = 4) {
-  if (typeof qrcode !== "function") return "";
-  const q = qrcode(0, "M"); q.addData(text); q.make(); return raw(q.createSvgTag({ cellSize: cell, margin: 0, scalable: true }));
+/** Shows each ticket as a picture with a Download button. Used on My tickets and right after payment. */
+export async function renderTickets(host, tickets) {
+  host.innerHTML = html`${tickets.map((t, i) => html`<figure class="ticket-fig"><canvas class="ticket-canvas" data-i="${i}" role="img" aria-label="Ticket for ${t.event.title}, ${t.type}"></canvas>
+    <figcaption><span class="muted">${t.status === "used" ? "Used " + dateTime(t.used_at) : "Valid. Not used yet."}</span><button class="btn btn--sm" type="button" data-dl="${i}">${icon("download", 16)} Download</button></figcaption></figure>`)}`;
+  const canvases = [...host.querySelectorAll("canvas")];
+  await Promise.all(canvases.map(async (cv, i) => { const d = fromTicket(tickets[i]); await drawTicket(cv, d);
+    if (tickets[i].status === "used") { const c = cv.getContext("2d"); c.fillStyle = "rgba(255,255,255,.7)"; c.fillRect(0, 0, cv.width, cv.height); c.save(); c.translate(cv.width / 2, cv.height / 2); c.rotate(-0.15); c.strokeStyle = "#b91c1c"; c.lineWidth = 10; c.strokeRect(-190, -70, 380, 140); c.fillStyle = "#b91c1c"; c.font = "900 96px Arial Black, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("USED", 0, 6); c.restore(); } }));
+  host.querySelectorAll("[data-dl]").forEach((b) => b.addEventListener("click", () => { const i = Number(b.dataset.dl); download(canvases[i], fileName(fromTicket(tickets[i]))); }));
 }
-export const ticketCard = (t) => html`<article class="ticket" style="--tk:${colour(t.event.design)}">
-  <div class="ticket__main"><p class="ticket__store">${t.store}</p><h3 class="ticket__title">${t.event.title}</h3>
-    <p class="ticket__line">${icon("calendar", 14)} ${dateTime(t.event.starts_at)}</p><p class="ticket__line">${icon("map-pin", 14)} ${t.event.venue}</p>
-    <p class="ticket__type">${t.type}${t.admits > 1 ? ` (admits ${t.admits})` : ""}</p></div>
-  <div class="ticket__side">${t.status === "used" ? html`<span class="ticket__used">Used ${dateTime(t.used_at)}</span>` : html`<div class="ticket__qr" role="img" aria-label="QR code for ticket ${dashed(t.code)}">${qrSvg(t.code)}</div>`}
-    <p class="ticket__code">${dashed(t.code)}</p></div></article>`;
 
-const eventCard = (e) => html`<a class="event-card" href="#/events/${e.slug}"><div class="event-card__art" style="background:${colour(e.design)}">${e.cover ? html`<img src="${imgUrl(e.cover, true)}" alt="" loading="lazy" decoding="async">` : icon("ticket", 40)}</div>
+export const eventCard = (e) => html`<a class="event-card" href="#/events/${e.slug}"><div class="event-card__art" style="background:${colour(e)}">${e.cover ? html`<img src="${imgUrl(e.cover, true)}" alt="" loading="lazy" decoding="async">` : icon("ticket", 40)}</div>
   <div class="event-card__body"><h3>${e.title}</h3><p class="muted" style="margin:0">${dateTime(e.starts_at)}</p><p class="muted" style="margin:0">${icon("map-pin", 12)} ${e.venue}</p>
   <span class="product-card__store">${e.store.name}${verifiedBadge(e.store.verified)}</span>
-  <div class="product-card__foot"><span class="price">${e.from_price != null ? "From " + money(e.from_price) : ""}</span>${Number(e.available) === 0 ? html`<span class="badge badge--danger">Sold out</span>` : ""}</div></div></a>`;
+  <div class="product-card__foot"><span class="price">${e.from_price != null ? "From " + money(e.from_price) : ""}</span>${Number(e.available) === 0 ? html`<span class="badge badge--danger">Sold out</span>` : html`<span class="btn btn--sm">${icon("ticket", 14)} Buy ticket</span>`}</div></div></a>`;
 
 async function list({ main, query }) {
   setTitle("Events");
@@ -45,9 +43,10 @@ async function detail({ main, params }) {
   setTitle(e.title); const me = state.me, onSale = e.status === "published" && !e.ended;
   const buyable = onSale && !e.is_owner && !(me && me.is_admin);
   main.innerHTML = html`<section class="page"><div class="container"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="#/events">Events</a>${icon("chevron-right", 14)}<span aria-current="page">${e.title}</span></nav>
-  <div class="detail"><div class="stack"><div class="event-hero" style="background:${colour(e.design)}">${e.cover ? html`<img src="${imgUrl(e.cover)}" alt="${e.title}" fetchpriority="high" decoding="async">` : icon("ticket", 56)}</div>
+  <div class="detail"><div class="stack"><div class="event-hero" style="background:${colour(e)}">${e.cover ? html`<img src="${imgUrl(e.cover)}" alt="${e.title}" fetchpriority="high" decoding="async">` : icon("ticket", 56)}</div>
       <div><h1 style="margin:0 0 .5rem">${e.title}</h1><div class="cluster"><span class="badge">${icon("calendar", 12)} ${dateTime(e.starts_at)}${e.ends_at ? " to " + dateTime(e.ends_at) : ""}</span><span class="badge">${icon("map-pin", 12)} ${e.venue}</span>${e.status !== "published" ? badge(e.status) : ""}${e.ended ? html`<span class="badge">Ended</span>` : ""}</div></div>
       ${e.description ? html`<p style="white-space:pre-line">${e.description}</p>` : ""}
+      <div><p class="label" style="margin:0 0 .5rem">Your ticket will look like this</p><canvas id="sample" class="ticket-canvas" role="img" aria-label="Sample ticket"></canvas></div>
       <a class="cluster store-chip" href="#/store/${e.store.slug}">${storeMark(e.store.name, e.store.logo)}<strong>${e.store.name}</strong>${verifiedBadge(e.store.verified)}</a></div>
     <div class="detail__info"><h2 class="card__title" style="margin:0">Tickets</h2>
       ${e.types.map((t) => html`<form class="card stack ticket-type" data-type="${t.id}"><div style="display:flex;justify-content:space-between;gap:1rem"><div><strong>${t.name}</strong>${t.admits > 1 ? html`<br><span class="muted">Admits ${t.admits} people</span>` : ""}</div><span class="price">${money(t.price)}</span></div>
@@ -57,6 +56,8 @@ async function detail({ main, params }) {
       ${e.is_owner ? html`<p class="help" style="margin:0">This is your event. <a href="#/seller/events/${e.id}">Manage it</a>.</p>` : me && me.is_admin ? html`<p class="help" style="margin:0">Administrator accounts cannot buy tickets.</p>` : !onSale ? html`<p class="help" style="margin:0">Tickets are not on sale.</p>`
         : !me ? html`<a class="btn btn--secondary btn--block" href="#/signin?next=${encodeURIComponent("/events/" + e.slug)}">Sign in to buy tickets</a>` : ""}
       <p class="help" style="margin:0">You pay with Airtel Money or TNM Mpamba. Your tickets, each with its own code, appear in My tickets as soon as the payment is confirmed. Tickets are non-refundable to the extent the law allows.</p></div></div></div></section>`;
+  { const cheap = [...e.types].sort((a, b) => a.price - b.price)[0] || { name: "Ticket", price: 0, admits: 1 };
+    drawTicket(main.querySelector("#sample"), { design: e.design, accent: e.accent, title: e.title, organiser: e.organiser, extra: e.extra, contact: e.contact, venue: e.venue, starts_at: e.starts_at, type: cheap.name, price: cheap.price, admits: cheap.admits, holder: "Your name", code: "SAMPLE000000", store: e.store.name, cover: e.cover, logo: e.logo }); }
   on(main, "submit", ".ticket-type", async (ev, f) => { ev.preventDefault(); if (!me) return nav(`/signin?next=${encodeURIComponent("/events/" + e.slug)}`);
     try { const r = await busy(f.querySelector("button[type=submit]"), () => rpc("api_buy_tickets", { p_type: f.dataset.type, p_qty: Number(new FormData(f).get("qty")) })); nav(`/pay/${r.payment}`); } catch (x) { toast(x.message, "error"); } });
 }
@@ -64,9 +65,10 @@ async function detail({ main, params }) {
 async function myTickets({ main }) {
   setTitle("My tickets");
   const r = await rpc("api_my_tickets");
-  main.innerHTML = shell("My tickets", "Show the QR code at the door. Each ticket works once.", [], "", html`
+  main.innerHTML = shell("My tickets", "Show the QR code at the door. You can download each ticket as a picture or take a screenshot. Each ticket works once.", [], "", html`
     ${r.pending.length ? card("Waiting for payment", html`<div class="stack">${r.pending.map((p) => html`<a class="inbox-row" href="#/pay/${p.reference}"><span><strong>${p.event}</strong> <span class="muted">${p.quantity} x ${p.type}, ${money(p.amount)}</span><br><span class="muted">Held until ${dateTime(p.expires_at)}</span></span>${icon("chevron-right", 16)}</a>`)}</div>`) : ""}
-    ${r.tickets.length ? html`<div class="ticket-list">${r.tickets.map(ticketCard)}</div>` : empty("ticket", "No tickets yet", "Find something on in Events.", html`<a class="btn" href="#/events">Browse events</a>`)}`, "Tickets");
+    ${r.tickets.length ? html`<div class="ticket-list" id="tix"></div>` : empty("ticket", "No tickets yet", "Find an event in the Marketplace.", html`<a class="btn" href="#/marketplace">Open the marketplace</a>`)}`, "Tickets");
+  if (r.tickets.length) await renderTickets(main.querySelector("#tix"), r.tickets);
 }
 
 // ------------------------------------------------------------------ store owner
@@ -91,32 +93,48 @@ async function eventForm({ main, params }) {
   const id = params.id, e = id ? await rpc("api_my_event", { p_id: id }) : null;
   if (id && !e) { main.innerHTML = html`<div class="container page"><h1>Event not found</h1><a class="btn" href="#/seller/events">Back</a></div>`; return; }
   if (e && ["cancelled", "suspended"].includes(e.status)) { main.innerHTML = shell("Event locked", "", [], "", alertBox("error", "circle-alert", `This event is ${e.status} and cannot be edited.`), "Store owner"); return; }
-  const v = e || { title: "", description: "", venue: "", starts_at: "", ends_at: "", design: "classic", cover: null, types: [{ name: "Single", price: "", quantity: "", admits: 1 }] };
-  let cover = v.cover || null; setTitle(e ? "Edit event" : "Create an event");
-  main.innerHTML = shell(e ? "Edit event" : "Create an event", "Pick a ticket design, set your prices and publish. Buyers pay on the spot and get a unique code per ticket.", [], "", html`<form class="stack" id="event-form" novalidate>
-    ${card("Event", html`<div class="field"><label class="label" for="title">Event name</label><input class="input" id="title" name="title" value="${v.title}" maxlength="120" required></div>
+  const v = e || { title: "", description: "", venue: "", starts_at: "", ends_at: "", design: "flyer", accent: "", organiser: s.name || "", extra: "", contact: "", cover: null, logo: null, types: [{ name: "Single", price: "", quantity: "", admits: 1 }] };
+  let cover = v.cover || null, logo = v.logo || null; setTitle(e ? "Edit event" : "Create an event");
+  main.innerHTML = shell(e ? "Edit event" : "Create an event", "Choose how the ticket looks, add your artwork and set your prices. Buyers pay on the spot and receive a ticket picture with its own QR code.", [], "", html`<form class="stack" id="event-form" novalidate>
+    ${card("1. Event details", html`<div class="field"><label class="label" for="title">Event name</label><input class="input" id="title" name="title" value="${v.title}" maxlength="120" required></div>
+      <div class="grid-2"><div class="field"><label class="label" for="organiser">Organiser <span class="optional">shown on the ticket</span></label><input class="input" id="organiser" name="organiser" value="${v.organiser}" maxlength="60"></div>
+        <div class="field"><label class="label" for="contact">Contact number <span class="optional">optional</span></label><input class="input" id="contact" name="contact" type="tel" value="${v.contact}" maxlength="30" placeholder="0999 123 456"></div></div>
       <div class="field"><label class="label" for="venue">Venue</label><input class="input" id="venue" name="venue" value="${v.venue}" maxlength="160" required></div>
       <div class="grid-2"><div class="field"><label class="label" for="starts">Starts</label><input class="input" id="starts" name="starts" type="datetime-local" value="${toLocal(v.starts_at)}" required></div>
         <div class="field"><label class="label" for="ends">Ends <span class="optional">optional</span></label><input class="input" id="ends" name="ends" type="datetime-local" value="${toLocal(v.ends_at)}"></div></div>
-      <div class="field"><label class="label" for="description">Description</label><textarea class="textarea" id="description" name="description" rows="4" maxlength="4000">${v.description || ""}</textarea></div>
-      <div class="field"><span class="label">Cover picture <span class="optional">optional</span></span><div class="cluster"><span id="cover-box"></span><label class="btn btn--secondary btn--sm" for="cover-file">${icon("upload", 14)} Choose a picture</label><input id="cover-file" type="file" accept="image/*" class="visually-hidden"><button class="btn btn--ghost btn--sm" type="button" data-cover-clear>Remove</button></div><span class="help" id="cover-help"></span></div>`)}
-    ${card("Ticket design", html`<fieldset class="design-pick" style="border:0;padding:0;margin:0"><legend class="visually-hidden">Ticket design</legend>${Object.entries(DESIGNS).map(([k, [name, c]]) => html`<label class="design-opt"><input type="radio" name="design" value="${k}" ${raw(v.design === k ? "checked" : "")}><span class="design-opt__swatch" style="background:${c}">${icon("ticket", 20)}</span><span>${name}</span></label>`)}</fieldset>`)}
-    ${card("Tickets", html`<p class="muted" style="margin:0">Add up to 6 ticket types, for example Single at MK2,000 admitting 1 and Couple at MK4,500 admitting 2.</p><div class="stack" id="types">${v.types.map(typeRow)}</div><button class="btn btn--secondary btn--sm" type="button" data-add-row style="width:fit-content">${icon("plus", 14)} Add a ticket type</button>`)}
+      <div class="field"><label class="label" for="extra">Extra line for the ticket <span class="optional">optional</span></label><input class="input" id="extra" name="extra" value="${v.extra}" maxlength="160" placeholder="Doors open 6:30 PM. Dress code: red or black."></div>
+      <div class="field"><label class="label" for="description">Description <span class="optional">shown on the event page</span></label><textarea class="textarea" id="description" name="description" rows="4" maxlength="4000">${v.description || ""}</textarea></div>`)}
+    ${card("2. Ticket design", html`<fieldset class="design-pick" style="border:0;padding:0;margin:0"><legend class="visually-hidden">Ticket design</legend>${Object.entries(DESIGNS).map(([k, d]) => html`<label class="design-opt"><input type="radio" name="design" value="${k}" ${raw(v.design === k ? "checked" : "")}><span class="design-opt__box"><strong>${d.name}</strong><span class="muted">${d.note}</span></span></label>`)}</fieldset>
+      <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Main colour</legend><div class="swatches"><label class="swatch"><input type="radio" name="accent" value="" ${raw(!v.accent ? "checked" : "")}><span class="swatch__dot swatch__dot--auto">Auto</span></label>${ACCENTS.map(([c, n]) => html`<label class="swatch"><input type="radio" name="accent" value="${c}" ${raw(v.accent === c ? "checked" : "")}><span class="swatch__dot" style="background:${c}" title="${n}"><span class="visually-hidden">${n}</span></span></label>`)}</div></fieldset>`)}
+    ${card("3. Artwork on the ticket", html`<div class="alert alert--info" role="note"><div><strong>What to upload</strong><ul class="tips"><li id="cover-advice"></li><li id="logo-advice"></li><li>Use sharp pictures. Blurry or tiny pictures look bad when the ticket is downloaded. Pictures are resized for you.</li><li>Please do not upload pictures of people. Use artwork, objects, venues, patterns and logos.</li><li>Do not put prices or dates in your artwork. The ticket prints those itself, so they stay correct.</li></ul></div></div>
+      <div class="grid-2"><div class="field"><span class="label">Main artwork <span class="optional">recommended</span></span><div class="cluster"><span id="cover-box"></span><label class="btn btn--secondary btn--sm" for="cover-file">${icon("upload", 14)} Choose artwork</label><input id="cover-file" type="file" accept="image/*" class="visually-hidden"><button class="btn btn--ghost btn--sm" type="button" data-clear="cover">Remove</button></div><span class="help" id="cover-help"></span></div>
+        <div class="field"><span class="label">Logo <span class="optional">optional</span></span><div class="cluster"><span id="logo-box"></span><label class="btn btn--secondary btn--sm" for="logo-file">${icon("upload", 14)} Choose logo</label><input id="logo-file" type="file" accept="image/*" class="visually-hidden"><button class="btn btn--ghost btn--sm" type="button" data-clear="logo">Remove</button></div><span class="help" id="logo-help"></span></div></div>
+      <div><p class="label" style="margin:0 0 .5rem">Preview of the ticket</p><canvas id="preview" class="ticket-canvas" role="img" aria-label="Preview of your ticket"></canvas><p class="help">The preview uses your first ticket type. Buyers get their own name and code on theirs.</p></div>`)}
+    ${card("4. Ticket types and prices", html`<p class="muted" style="margin:0">Add up to 6 ticket types, for example Single at MK2,000 admitting 1 and Couple at MK4,500 admitting 2.</p><div class="stack" id="types">${v.types.map(typeRow)}</div><button class="btn btn--secondary btn--sm" type="button" data-add-row style="width:fit-content">${icon("plus", 14)} Add a ticket type</button>`)}
     <div id="form-error"></div><div class="cluster"><button class="btn" type="submit" data-publish="1">${e && e.status === "published" ? "Save changes" : "Save and publish"}</button>${!e || e.status === "draft" ? html`<button class="btn btn--secondary" type="submit" data-publish="0">Save as draft</button>` : ""}<a class="btn btn--ghost" href="#/seller/events">Cancel</a></div></form>`, "Store owner");
-  const form = main.querySelector("#event-form"), box = main.querySelector("#cover-box"), help = main.querySelector("#cover-help");
-  const drawCover = () => { box.innerHTML = cover ? `<img class="cover-thumb" alt="Cover picture" src="${imgUrl(cover, true)}">` : ""; };
-  drawCover();
-  main.querySelector("#cover-file").addEventListener("change", async (ev) => { const f = ev.target.files[0]; if (!f) return; help.textContent = "Uploading...";
-    try { cover = await uploadPicture(f); help.textContent = ""; drawCover(); } catch (x) { help.textContent = x.message; } });
-  on(main, "click", "[data-cover-clear]", () => { cover = null; drawCover(); });
-  on(main, "click", "[data-add-row]", () => { const box = main.querySelector("#types"); if (box.children.length >= 6) return toast("You can add up to 6 ticket types.", "error"); box.insertAdjacentHTML("beforeend", typeRow().toString()); });
-  on(main, "click", "[data-del-row]", (ev, b) => { const box = main.querySelector("#types"); if (box.children.length <= 1) return toast("An event needs at least one ticket type.", "error"); b.closest("[data-row]").remove(); });
+  const form = main.querySelector("#event-form"), help = { cover: main.querySelector("#cover-help"), logo: main.querySelector("#logo-help") };
+  const pics = { cover, logo }, box = (k) => main.querySelector(`#${k}-box`);
+  const thumbs = () => { for (const k of ["cover", "logo"]) box(k).innerHTML = pics[k] ? `<img class="cover-thumb" alt="" src="${imgUrl(pics[k], true)}">` : ""; };
+  const advice = () => { const d = DESIGNS[form.design.value] || DESIGNS.flyer; main.querySelector("#cover-advice").textContent = "Main artwork: " + d.cover; main.querySelector("#logo-advice").textContent = "Logo: " + d.logo; };
+  let timer = null;
+  const preview = () => { clearTimeout(timer); timer = setTimeout(() => { const d = formData(form), r = form.querySelector("[data-row]");
+    drawTicket(main.querySelector("#preview"), { design: d.design, accent: d.accent, title: d.title, organiser: d.organiser, extra: d.extra, contact: d.contact, venue: d.venue, starts_at: d.starts ? toIso(d.starts) : null,
+      type: (r && r.querySelector("[name=t_name]").value) || "Single", price: Number(r && r.querySelector("[name=t_price]").value) || 2000, admits: Number(r && r.querySelector("[name=t_admits]").value) || 1,
+      holder: "Ticket holder", code: "K7QX9M2RT4WZ", store: s.name, cover: pics.cover, logo: pics.logo }); }, 250); };
+  thumbs(); advice(); preview();
+  form.addEventListener("input", preview); form.addEventListener("change", () => { advice(); preview(); });
+  for (const k of ["cover", "logo"]) main.querySelector(`#${k}-file`).addEventListener("change", async (ev) => { const f = ev.target.files[0]; if (!f) return; help[k].textContent = "Uploading...";
+    try { pics[k] = await uploadPicture(f); help[k].textContent = ""; thumbs(); preview(); } catch (x) { help[k].textContent = x.message; } });
+  on(main, "click", "[data-clear]", (ev, b) => { pics[b.dataset.clear] = null; thumbs(); preview(); });
+  on(main, "click", "[data-add-row]", () => { const bx = main.querySelector("#types"); if (bx.children.length >= 6) return toast("You can add up to 6 ticket types.", "error"); bx.insertAdjacentHTML("beforeend", typeRow().toString()); });
+  on(main, "click", "[data-del-row]", (ev, b) => { const bx = main.querySelector("#types"); if (bx.children.length <= 1) return toast("An event needs at least one ticket type.", "error"); b.closest("[data-row]").remove(); preview(); });
   let publish = true;
   on(main, "click", "button[type=submit]", (ev, b) => { publish = b.dataset.publish === "1"; });
   form.addEventListener("submit", async (ev) => { ev.preventDefault(); const d = formData(form); const err = main.querySelector("#form-error"); err.innerHTML = "";
     const types = [...form.querySelectorAll("[data-row]")].map((r) => ({ id: r.dataset.id || null, name: r.querySelector("[name=t_name]").value, price: Number(r.querySelector("[name=t_price]").value), quantity: Number(r.querySelector("[name=t_qty]").value), admits: Number(r.querySelector("[name=t_admits]").value) || 1 }));
     try {
-      const r = await busy(ev.submitter || form.querySelector("button[type=submit]"), () => rpc("api_save_event", { p_id: id || null, p_title: d.title, p_description: d.description, p_venue: d.venue, p_starts_at: toIso(d.starts), p_ends_at: toIso(d.ends), p_design: d.design, p_cover: cover, p_types: types, p_publish: publish }));
+      const r = await busy(ev.submitter || form.querySelector("button[type=submit]"), () => rpc("api_save_event", { p_id: id || null, p_title: d.title, p_description: d.description, p_venue: d.venue, p_starts_at: toIso(d.starts), p_ends_at: toIso(d.ends), p_design: d.design, p_cover: pics.cover, p_types: types, p_publish: publish,
+        p_logo: pics.logo, p_organiser: d.organiser || "", p_extra: d.extra || "", p_contact: d.contact || "", p_accent: d.accent || "" }));
       toast(publish ? "Saved." : "Saved as a draft.", "success"); nav(`/seller/events/${r.id}`);
     } catch (x) { err.innerHTML = alertBox("error", "circle-alert", x.message); err.scrollIntoView({ block: "center" }); } });
 }

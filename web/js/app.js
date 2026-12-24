@@ -7,9 +7,13 @@ const $ = (s) => document.querySelector(s);
 
 // Listen before anything else: the session from an email link is read while the page starts.
 let ready = false;
-sb.auth.onAuthStateChange((event) => {
+// Chrome fires SIGNED_IN again whenever you come back to the tab. That is not a new sign-in, so it must not redraw the page
+// (it used to wipe whatever you were typing). Only a change of person redraws.
+sb.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { try { sessionStorage.removeItem("campus.recovery"); } catch { /* ignore */ } location.hash = "#/reset-password"; }
-  if (ready && (event === "SIGNED_IN" || event === "SIGNED_OUT")) setTimeout(async () => { await loadMe(); render(); }, 0);
+  if (!ready) return;
+  const uid = session && session.user ? session.user.id : null, known = state.me ? state.me.id : null;
+  if ((event === "SIGNED_IN" && uid !== known) || (event === "SIGNED_OUT" && known)) setTimeout(async () => { await loadMe(); render(); }, 0);
 });
 // A link that failed (expired or already used) comes back as #error=... which would break the router.
 let linkError = "";
