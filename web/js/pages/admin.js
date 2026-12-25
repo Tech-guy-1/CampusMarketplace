@@ -23,7 +23,7 @@ async function overview({ main }) {
   const o = await rpc("api_admin_overview");
   const stat = (n, l) => html`<div class="stat"><strong>${n}</strong><span>${l}</span></div>`;
   page(main, "Overview", "", "/manage", html`<div class="stats">${stat(o.users, "Users")}${stat(o.sellers, "Sellers")}${stat(o.products, "Products")}${stat(o.orders, "Orders")}</div>
-    <div class="stats">${stat(money(o.revenue), "Confirmed revenue")}${stat(o.pending_payments, "Pending payments")}${stat(o.open_reports, "Open reports")}${stat(o.active_boosts, "Active boosts")}</div>
+    <div class="stats">${stat(money(o.revenue), "Confirmed revenue")}${stat(o.open_reports, "Open reports")}${stat(o.active_boosts, "Active boosts")}</div>
     <div class="stats">${stat(o.events, "Events")}${stat(o.tickets_sold, "Tickets sold")}${stat(money(o.ticket_gross), "Ticket money collected")}</div>
     ${card("Stores by status", Object.keys(o.stores).length ? table(["Status", "Stores"], Object.entries(o.stores).map(([k, n]) => html`<tr><td>${badge(k)}</td><td>${n}</td></tr>`)) : html`<p class="muted" style="margin:0">No stores yet.</p>`)}
     ${card("Boost length", html`<p style="margin:0">Boosts currently last <strong>${o.boost_days}</strong> days. <button class="btn btn--secondary btn--sm" data-days>Change</button></p>`)}`);
@@ -113,7 +113,7 @@ async function boosts({ main, reload }) {
 
 async function payments({ main, query }) {
   const r = await rpc("api_admin_payments", { p_status: query.status || "", p_page: pg(query) });
-  page(main, "Payments", "Only confirmed by the payment provider, or reconciled by an admin with a reason.", "/manage/payments", html`${filterBar("", query, ["pending", "successful", "failed", "cancelled"], false)}${r.items.length ? table(["Reference", "Store", "Purpose", "Amount", "Status", "Confirmed by", "Date"], r.items.map((p) => html`<tr><td><a href="#/manage/payments/${p.id}">${p.reference}</a></td><td>${p.store}</td><td>${label(p.purpose)}</td><td>${money(p.amount)}</td><td>${badge(p.status)}</td><td>${p.confirmed_via || ""}</td><td>${dateTime(p.created_at)}</td></tr>`)) : empty("banknote", "No payments", "Nothing matches.")}${pager(pg(query), pages(r.total), r.total, "payment")}`);
+  page(main, "Payments", "Successful payments only, confirmed by the payment provider.", "/manage/payments", html`${r.items.length ? table(["Reference", "Store", "Purpose", "Amount", "Status", "Confirmed by", "Date"], r.items.map((p) => html`<tr><td><a href="#/manage/payments/${p.id}">${p.reference}</a></td><td>${p.store}</td><td>${label(p.purpose)}</td><td>${money(p.amount)}</td><td>${badge(p.status)}</td><td>${p.confirmed_via || ""}</td><td>${dateTime(p.created_at)}</td></tr>`)) : empty("banknote", "No payments", "Nothing matches.")}${pager(pg(query), pages(r.total), r.total, "payment")}`);
   wire(main, "/manage/payments", query);
 }
 
