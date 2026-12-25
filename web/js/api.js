@@ -13,7 +13,17 @@ const FRIENDLY = { 401: "Please sign in to continue.", 403: "You are not allowed
 /** Never wait forever: a request that does not finish in time becomes a clear error. */
 const withTimeout = (promise, ms, what) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new ApiError(`${what} is taking too long. Check your internet connection and try again.`, 504)), ms))]);
 
-export async function rpc(name, args = {}) {
+// Public lists that are the same for everyone are fetched once and shared for a short while, so they can start loading early.
+const SHARED = new Set(["api_home", "api_trending", "api_categories"]), shared = new Map();
+export function rpc(name, args = {}) {
+  if (!SHARED.has(name) || Object.keys(args).length) return rpcNow(name, args);
+  const uid = state.me?.id || state.guest?.id || "", hit = shared.get(name);
+  if (hit && hit.uid === uid && Date.now() - hit.at < (name === "api_categories" ? 600000 : 20000)) return hit.p;
+  const p = rpcNow(name, args); shared.set(name, { at: Date.now(), p, uid });
+  p.catch(() => shared.delete(name));
+  return p;
+}
+async function rpcNow(name, args = {}) {
   const { data, error, status } = await withTimeout(sb.rpc(name, args), name === "api_upload_image" ? 60000 : 25000, "The server");
   if (error) {
     const code = Number(status) || 400;
@@ -53,11 +63,11 @@ async function encode(bitmap, side, quality) {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-export async function uploadPicture(file, { side = 2400, thumb = 480 } = {}) {
+export async function uploadPicture(file, { side = 1000, thumb = 360 } = {}) {
   if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new ApiError("Choose a JPEG, PNG or WebP picture.", 400);
   if (file.size > 12 * 1024 * 1024) throw new ApiError("That picture is too large. Choose one under 12 MB.", 400);
   const bitmap = await loadBitmap(file);
-  const [data, small] = [await encode(bitmap, side, 0.9), await encode(bitmap, thumb, 0.7)];
+  const [data, small] = [await encode(bitmap, side, 0.7), await encode(bitmap, thumb, 0.6)];
   return (await rpc("api_upload_image", { p_data: data, p_thumb: small })).id;
 }
 

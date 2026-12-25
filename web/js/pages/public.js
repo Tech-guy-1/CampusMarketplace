@@ -43,14 +43,12 @@ async function marketplace({ main, query }) {
   // Trending now comes first. The full list (search, categories, all products) opens when the person asks for it, or when they search or filter.
   const browsing = query.browse === "1" || !!(f.q || f.category || f.condition || f.min || f.max || f.page > 1 || query.sort);
   main.innerHTML = html`<section class="page"><div class="container">${pageHeader("Marketplace", "Student-run stores, all in one place.")}<div id="top-host"></div>
-  <div class="browse-bar">${browsing ? html`<a class="btn btn--secondary" href="#/marketplace">${icon("chevron-up", 16)} Hide all products</a>` : html`<a class="btn" id="show-all" href="#/marketplace?browse=1">${icon("layout-grid", 16)} Show all categories</a>`}</div>
+  <div class="browse-bar">${browsing ? html`<a class="btn btn--secondary" href="#/marketplace">${icon("chevron-up", 16)} Hide all products</a>` : html`<a class="btn" id="show-all" href="#/marketplace?browse=1">${icon("layout-grid", 16)} Show all products</a>`}</div>
   <div id="browse" ${raw(browsing ? "" : "hidden")}>
   <div class="shop"><details class="filters" open><summary>${icon("sliders-horizontal", 18)} Filters</summary>
     <form id="filter-form"><div class="field"><label class="label" for="q">Search</label><div class="search-field">${icon("search", 18)}<input class="input" id="q" type="search" name="q" value="${f.q}" placeholder="Books, laptops, desks" autocomplete="off" maxlength="100"></div></div>
-      <fieldset class="filter-group"><legend>Category</legend><label class="radio-row"><input type="radio" name="category" value="" ${raw(f.category ? "" : "checked")}> All categories</label>
-        ${cats.map((c) => html`<label class="radio-row"><input type="radio" name="category" value="${c.slug}" ${raw(f.category === c.slug ? "checked" : "")}> ${c.name}</label>`)}</fieldset>
-      <fieldset class="filter-group"><legend>Condition</legend><label class="radio-row"><input type="radio" name="condition" value="" ${raw(f.condition ? "" : "checked")}> Any condition</label>
-        ${Object.entries(CONDITIONS).map(([v, l]) => html`<label class="radio-row"><input type="radio" name="condition" value="${v}" ${raw(f.condition === v ? "checked" : "")}> ${l}</label>`)}</fieldset>
+      <div class="field"><label class="label" for="f-cat">Category</label><select class="select" id="f-cat" name="category"><option value="">All categories</option>${cats.map((c) => html`<option value="${c.slug}" ${raw(f.category === c.slug ? "selected" : "")}>${c.name}</option>`)}</select></div>
+      <div class="field"><label class="label" for="f-cond">Condition</label><select class="select" id="f-cond" name="condition"><option value="">Any condition</option>${Object.entries(CONDITIONS).map(([v, l]) => html`<option value="${v}" ${raw(f.condition === v ? "selected" : "")}>${l}</option>`)}</select></div>
       <fieldset class="filter-group"><legend>Price (MK)</legend><div class="price-range"><input class="input" type="number" name="min" min="0" step="1" inputmode="numeric" placeholder="Min" aria-label="Minimum price" value="${f.min}"><input class="input" type="number" name="max" min="0" step="1" inputmode="numeric" placeholder="Max" aria-label="Maximum price" value="${f.max}"></div></fieldset>
       <button class="btn btn--block" type="submit">Apply filters</button></form></details>
     <div id="results" aria-live="polite"></div></div></div></div></section>`;
@@ -63,7 +61,7 @@ async function marketplace({ main, query }) {
   });
   const go = (extra = {}) => { const v = { ...formData(form), sort: f.sort, ...extra }; const qs = new URLSearchParams(Object.entries(v).filter(([, x]) => x !== "" && x != null && !(x === "newest") && !(x === 1))); qs.set("browse", "1"); nav("/marketplace?" + qs); };
   form.addEventListener("submit", (e) => { e.preventDefault(); go({ page: 1 }); });
-  form.addEventListener("change", (e) => { if (e.target.type === "radio") go({ page: 1 }); });
+  form.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") go({ page: 1 }); });
   if (!browsing) return;
   results.innerHTML = html`<p class="muted">Loading...</p>`;
   let r;
@@ -119,7 +117,7 @@ async function product({ main, params, reload }) {
     <div><h2 style="font-size:var(--text-lg)">Description</h2><p class="prose" style="white-space:pre-line">${p.description || "No description."}</p></div>
     <dl class="facts"><div><dt>Category</dt><dd>${p.category.name}</dd></div><div><dt>Condition</dt><dd>${CONDITIONS[p.condition]}</dd></div><div><dt>Listed</dt><dd>${date(p.created_at)}</dd></div><div><dt>Sold by</dt><dd>${p.store_info.name}${verifiedBadge(p.store_info.verified)}</dd></div></dl>
     <p class="safety">${icon("shield-check", 18)}<span>Meet in a public campus location, check the item before you pay, and keep payment details private.</span></p></div></div>
-  <section class="band reviews" id="reviews" aria-labelledby="rv-h"><div class="section-head"><div><h2 id="rv-h">Reviews</h2><div class="cluster">${stars(p.stars)}<span class="muted">${Number(p.stars.reviews) ? "Average of all reviews" : "No reviews yet"}</span></div></div></div>
+  <section class="band reviews" id="reviews" aria-labelledby="rv-h"><div class="section-head"><div><h2 id="rv-h">Reviews</h2><div class="cluster">${stars(p.stars)}<span class="muted">${Number(p.stars.reviews) ? "" : "No reviews yet"}</span></div></div></div>
     <div class="reviews__grid"><div class="stack" id="review-list">${p.reviews_list.length ? p.reviews_list.map((r) => html`<article class="review"><div class="review__top"><strong>${r.name}</strong><span class="review__stars" aria-label="${r.rating} out of 5 stars">${[1, 2, 3, 4, 5].map((n) => html`<span class="rating__star ${n <= r.rating ? "is-on" : ""}">${icon("star", 14)}</span>`)}</span></div>${r.comment ? html`<p style="margin:.25rem 0 0">${r.comment}</p>` : ""}<span class="muted review__date">${date(r.at)}</span></article>`) : html`<p class="muted">Bought this? Tell others what you think.</p>`}</div>
       ${p.is_owner ? html`<p class="muted">You cannot review your own product.</p>` : html`<form class="card stack" id="review-form" novalidate><h3 style="margin:0">Leave a review</h3>
         <fieldset class="field star-pick" style="border:0;padding:0;margin:0"><legend class="label">Your rating</legend><div class="star-pick__row">${[5, 4, 3, 2, 1].map((n) => html`<label><input type="radio" name="rating" value="${n}" required><span class="rating__star" title="${n} star${n > 1 ? "s" : ""}">${icon("star", 26)}</span></label>`)}</div></fieldset>

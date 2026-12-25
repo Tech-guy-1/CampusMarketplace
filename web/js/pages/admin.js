@@ -112,8 +112,15 @@ async function boosts({ main, reload }) {
 }
 
 async function payments({ main, query }) {
-  const r = await rpc("api_admin_payments", { p_status: query.status || "", p_page: pg(query) });
-  page(main, "Payments", "Successful payments only, confirmed by the payment provider.", "/manage/payments", html`${r.items.length ? table(["Reference", "Store", "Purpose", "Amount", "Status", "Confirmed by", "Date"], r.items.map((p) => html`<tr><td><a href="#/manage/payments/${p.id}">${p.reference}</a></td><td>${p.store}</td><td>${label(p.purpose)}</td><td>${money(p.amount)}</td><td>${badge(p.status)}</td><td>${p.confirmed_via || ""}</td><td>${dateTime(p.created_at)}</td></tr>`)) : empty("banknote", "No payments", "Nothing matches.")}${pager(pg(query), pages(r.total), r.total, "payment")}`);
+  const kind = query.kind === "tickets" ? "tickets" : "stores", event = kind === "tickets" ? query.event || null : null;
+  const r = await rpc("api_admin_payments", { p_kind: kind, p_event: event, p_page: pg(query) });
+  const tab = (k, l) => html`<a class="btn ${kind === k ? "" : "btn--secondary"} btn--sm" href="#/manage/payments?kind=${k}" ${raw(kind === k ? 'aria-current="page"' : "")}>${l}</a>`;
+  const rows = (cols, items) => items.length ? table(cols, items) : empty("banknote", "No payments", "Nothing here yet.");
+  const evCards = kind === "tickets" ? html`<div class="stats">${r.events.length ? r.events.map((e) => html`<a class="stat" href="#/manage/payments?kind=tickets&event=${e.id}" ${raw(event === e.id ? 'aria-current="true" style="border-color:var(--brand)"' : "")}><strong>${money(e.amount)}</strong><span>${e.title} (${e.payments} payment${e.payments === 1 ? "" : "s"})</span></a>`) : ""}</div>${event ? html`<p><a href="#/manage/payments?kind=tickets">Show all events</a></p>` : ""}` : "";
+  const body = kind === "tickets"
+    ? rows(["Reference", "Event", "Amount", "Confirmed by", "Date"], r.items.map((p) => html`<tr><td><a href="#/manage/payments/${p.id}">${p.reference}</a></td><td>${p.event}</td><td>${money(p.amount)}</td><td>${p.confirmed_via || ""}</td><td>${dateTime(p.created_at)}</td></tr>`))
+    : rows(["Reference", "Store", "Purpose", "Amount", "Confirmed by", "Date"], r.items.map((p) => html`<tr><td><a href="#/manage/payments/${p.id}">${p.reference}</a></td><td>${p.store}</td><td>${label(p.purpose)}</td><td>${money(p.amount)}</td><td>${p.confirmed_via || ""}</td><td>${dateTime(p.created_at)}</td></tr>`));
+  page(main, "Payments", "Successful payments only, confirmed by the payment provider.", "/manage/payments", html`<div class="cluster">${tab("stores", "Store payments")}${tab("tickets", "Ticket payments")}</div>${evCards}${body}${pager(pg(query), pages(r.total), r.total, "payment")}`);
   wire(main, "/manage/payments", query);
 }
 

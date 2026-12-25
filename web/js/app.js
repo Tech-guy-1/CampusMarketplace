@@ -116,6 +116,8 @@ pages.forEach((p) => p.register(route));
 const url = new URL(location.href);
 const hadCode = url.searchParams.has("code"), urlError = url.searchParams.get("error_description");
 if (hadCode || urlError) { history.replaceState(null, "", url.pathname + (location.hash || "")); }
+// Start fetching the public lists now, while the rest of the app is still loading.
+if (["", "/", "/marketplace"].includes(here().path)) { rpc("api_categories").catch(() => {}); rpc(here().path === "/marketplace" ? "api_trending" : "api_home").catch(() => {}); }
 await loadMe();
 if (state.me && hadCode) {
   let recovering = false, next = "";
