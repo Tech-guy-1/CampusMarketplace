@@ -1,5 +1,5 @@
 // Starts the site: session, header and footer, and the hash router.
-import { sb, loadMe, state, signOut, SITE_NAME } from "./api.js";
+import { sb, rpc, loadMe, state, signOut, SITE_NAME } from "./api.js";
 import { header, footer, appNav, loading, errorBox, alertBox } from "./components.js";
 import { toast, on, nav, html } from "./ui.js";
 
@@ -73,6 +73,10 @@ on(document, "click", "[data-nav-toggle]", (e, b) => { const n = $("[data-nav]")
 on(document, "click", "[data-signout]", async () => { await signOut(); toast("You are signed out.", "success"); nav("/"); render(); });
 try { if (localStorage.getItem("navCollapsed") === "1") document.body.classList.add("nav-collapsed"); } catch (e) {}
 on(document, "click", "[data-side-toggle]", () => { const c = document.body.classList.toggle("nav-collapsed"); try { localStorage.setItem("navCollapsed", c ? "1" : "0"); } catch (e) {} });
+on(document, "click", "[data-fav]", async (e, b) => {
+  if (!state.me) { nav(`/signin?next=${encodeURIComponent(location.hash.slice(1) || "/")}`); return; }
+  try { const r = await rpc("api_toggle_saved", { p_product: b.dataset.fav }); b.setAttribute("aria-pressed", String(r.saved)); b.querySelector("span").textContent = r.saved ? "Saved to favourites" : "Add to favourites"; }
+  catch (x) { toast(x.message, "error"); } });
 on(document, "click", "[data-menu-open]", () => document.body.classList.add("menu-open"));
 on(document, "click", "[data-menu-close]", () => document.body.classList.remove("menu-open"));
 on(document, "click", "[data-retry]", () => render());

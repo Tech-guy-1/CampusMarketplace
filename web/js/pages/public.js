@@ -2,7 +2,7 @@ import { setTitle } from "../ui.js";
 // Pages anyone can open, plus sign-in, becoming a seller, and paying.
 import { rpc, fn, imgUrl, state, uploadPicture, loadMe, SITE_NAME } from "../api.js";
 import { html, raw, icon, money, esc, date, CONDITIONS, toast, on, busy, formData, nav, plural, badge, label, confirmDialog } from "../ui.js";
-import { productCard, verifiedBadge, storeMark, thumb, empty, pageHeader, alertBox } from "../components.js";
+import { stars, deliveryBadge, favButton, countShort, productCard, verifiedBadge, storeMark, thumb, empty, pageHeader, alertBox } from "../components.js";
 import { renderTickets, eventCard } from "./events.js";
 
 const RECENT_KEY = "campus.recent";
@@ -84,7 +84,7 @@ export async function askSeller(target) {
   if (!body) return;
   try { const r = await rpc("api_start_conversation", { p_product: target.product || null, p_store: target.store || null, p_body: body }); nav(`/messages/${r.ref}`); } catch (x) { toast(x.message, "error"); }
 }
-async function product({ main, params }) {
+async function product({ main, params, reload }) {
   const p = await rpc("api_product", { p_slug: params.slug });
   if (!p) { main.innerHTML = html`<div class="container page"><h1>Listing not found</h1><p class="muted">It may have been removed or is no longer available.</p><a class="btn" href="#/marketplace">Back to the marketplace</a></div>`; return; }
   setTitle(p.title); rememberViewed(p.id);
@@ -108,20 +108,34 @@ async function product({ main, params }) {
   <div class="detail"><div class="stack">
     <div class="thumb thumb--lg tone-${p.category.tone}">${imgs.length ? html`<img src="${imgUrl(imgs[0])}" alt="${p.title}" data-gallery-main fetchpriority="high" decoding="async">` : icon(p.category.icon, 44)}</div>
     ${imgs.length > 1 ? html`<div class="gallery-thumbs" role="list">${imgs.map((id, i) => html`<button class="gallery-thumb" type="button" role="listitem" data-gallery-src="${imgUrl(id)}" aria-current="${i === 0}" aria-label="Show photo ${i + 1}"><img src="${imgUrl(id, true)}" alt="" loading="lazy"></button>`)}</div>` : ""}</div>
-  <div class="detail__info"><div class="cluster"><span class="badge badge--brand">${p.category.name}</span><span class="badge">${CONDITIONS[p.condition]}</span>
+  <div class="detail__info"><div class="cluster"><span class="badge badge--brand">${p.category.name}</span><span class="badge">${CONDITIONS[p.condition]}</span>${deliveryBadge(p)}
     ${p.stock > 0 ? html`<span class="badge badge--success">${p.stock} in stock</span>` : html`<span class="badge badge--danger">Sold out</span>`}</div>
-    <h1>${p.title}</h1><p class="price price--xl" style="margin:0">${money(p.price)}</p>
+    <h1>${p.title}</h1><div class="cluster">${stars(p.stars)}<a href="#" data-to-reviews>${Number(p.stars.reviews) ? "Read reviews" : "Be the first to review"}</a></div><p class="price price--xl" style="margin:0">${money(p.price)}</p>
     ${orderBox}
     ${!p.is_owner && p.status === "active" && !(me && me.is_admin) ? html`<button class="btn btn--secondary btn--block" type="button" data-ask>${icon("messages-square", 16)} Message the seller</button>` : ""}
     ${me && !p.is_owner ? html`<div class="cluster"><button class="btn btn--secondary btn--sm" type="button" data-save aria-pressed="${p.saved}">${icon("heart", 14)} <span>${p.saved ? "Saved" : "Save"}</span></button>
       <button class="btn btn--ghost btn--sm" type="button" data-report>${icon("flag", 14)} Report this listing</button></div>` : ""}
-    <a class="seller-box" href="#/store/${p.store_info.slug}">${storeMark(p.store_info.name, p.store_info.logo)}<span><strong>${p.store_info.name}${verifiedBadge(p.store_info.verified)}</strong><span>${p.store_info.location || "On campus"}</span></span></a>
+    <a class="seller-box" href="#/store/${p.store_info.slug}">${storeMark(p.store_info.name, p.store_info.logo)}<span><strong>${p.store_info.name}${verifiedBadge(p.store_info.verified)}</strong><span>${p.store_info.location || "On campus"}</span>${stars(p.store_stars)}</span></a>
     <div><h2 style="font-size:var(--text-lg)">Description</h2><p class="prose" style="white-space:pre-line">${p.description || "No description."}</p></div>
     <dl class="facts"><div><dt>Category</dt><dd>${p.category.name}</dd></div><div><dt>Condition</dt><dd>${CONDITIONS[p.condition]}</dd></div><div><dt>Listed</dt><dd>${date(p.created_at)}</dd></div><div><dt>Sold by</dt><dd>${p.store_info.name}${verifiedBadge(p.store_info.verified)}</dd></div></dl>
     <p class="safety">${icon("shield-check", 18)}<span>Meet in a public campus location, check the item before you pay, and keep payment details private.</span></p></div></div>
+  <section class="band reviews" id="reviews" aria-labelledby="rv-h"><div class="section-head"><div><h2 id="rv-h">Reviews</h2><div class="cluster">${stars(p.stars)}<span class="muted">${Number(p.stars.reviews) ? "Average of all reviews" : "No reviews yet"}</span></div></div></div>
+    <div class="reviews__grid"><div class="stack" id="review-list">${p.reviews_list.length ? p.reviews_list.map((r) => html`<article class="review"><div class="review__top"><strong>${r.name}</strong><span class="review__stars" aria-label="${r.rating} out of 5 stars">${[1, 2, 3, 4, 5].map((n) => html`<span class="rating__star ${n <= r.rating ? "is-on" : ""}">${icon("star", 14)}</span>`)}</span></div>${r.comment ? html`<p style="margin:.25rem 0 0">${r.comment}</p>` : ""}<span class="muted review__date">${date(r.at)}</span></article>`) : html`<p class="muted">Bought this? Tell others what you think.</p>`}</div>
+      ${p.is_owner ? html`<p class="muted">You cannot review your own product.</p>` : html`<form class="card stack" id="review-form" novalidate><h3 style="margin:0">Leave a review</h3>
+        <fieldset class="field star-pick" style="border:0;padding:0;margin:0"><legend class="label">Your rating</legend><div class="star-pick__row">${[1, 2, 3, 4, 5].map((n) => html`<label><input type="radio" name="rating" value="${n}" required><span class="rating__star" title="${n} star${n > 1 ? "s" : ""}">${icon("star", 26)}</span></label>`)}</div></fieldset>
+        <div class="field"><label class="label" for="rv-name">Your name</label><input class="input" id="rv-name" name="name" maxlength="40" autocomplete="name" required></div>
+        <div class="field"><label class="label" for="rv-phone">Phone number</label><input class="input" id="rv-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. 0999 123 456" required><span class="help">Used only to stop duplicate reviews. It is never shown to anyone.</span></div>
+        <div class="field"><label class="label" for="rv-comment">Comment <span class="optional">optional</span></label><textarea class="textarea" id="rv-comment" name="comment" maxlength="500" rows="3"></textarea></div>
+        <div id="rv-error"></div><button class="btn" type="submit">Post review</button></form>`}</div></section>
   ${p.related.length ? html`<div class="band" style="margin-top:var(--space-7)"><div class="section-head"><h2>More in ${p.category.name}</h2></div><div class="product-grid">${p.related.map((r) => productCard(r))}</div></div>` : ""}
   </div></section>`;
   on(main, "click", "[data-gallery-src]", (e, b) => { main.querySelector("[data-gallery-main]").src = b.dataset.gallerySrc; main.querySelectorAll("[data-gallery-src]").forEach((x) => x.setAttribute("aria-current", String(x === b))); });
+  on(main, "click", "[data-to-reviews]", (e) => { e.preventDefault(); main.querySelector("#reviews").scrollIntoView({ behavior: "smooth" }); });
+  const rf = main.querySelector("#review-form");
+  if (rf) rf.addEventListener("submit", async (e) => { e.preventDefault(); const d = formData(rf), box = main.querySelector("#rv-error"); box.innerHTML = "";
+    if (!d.rating) { box.innerHTML = alertBox("error", "circle-alert", "Choose 1 to 5 stars.").toString(); return; }
+    try { await busy(rf.querySelector("button[type=submit]"), () => rpc("api_add_review", { p_product: p.id, p_name: d.name, p_phone: d.phone, p_rating: Number(d.rating), p_comment: d.comment || "" }));
+      toast("Thank you. Your review is posted.", "success"); reload(); } catch (x) { box.innerHTML = alertBox("error", "circle-alert", x.message).toString(); } });
   on(main, "click", "[data-ask]", () => askSeller({ product: p.id }));
   const form = main.querySelector("#order-form");
   if (form) form.addEventListener("submit", async (e) => {
@@ -148,7 +162,7 @@ async function store({ main, params }) {
   if (!s) { main.innerHTML = html`<div class="container page"><h1>Store not found</h1><a class="btn" href="#/marketplace">Back to the marketplace</a></div>`; return; }
   setTitle(s.name);
   main.innerHTML = html`<section class="page"><div class="container">
-  <div class="store-hero">${storeMark(s.name, s.logo)}<div><h1 style="margin:0">${s.name}${verifiedBadge(s.verified)}</h1><p class="muted" style="margin:.25rem 0">${s.description}</p>
+  <div class="store-hero">${storeMark(s.name, s.logo)}<div><h1 style="margin:0">${s.name}${verifiedBadge(s.verified)}</h1><div class="cluster" style="margin-top:.25rem">${stars(s.stars)}<span class="muted">store rating</span></div><p class="muted" style="margin:.25rem 0">${s.description}</p>
     <div class="cluster"><span class="badge">${plural(s.products.length, "listing")}</span>${s.location ? html`<span class="badge">${icon("map-pin", 12)} ${s.location}</span>` : ""}<span class="badge">Open since ${date(s.since)}</span></div></div></div>
   ${!(state.me && (state.me.is_admin || (state.me.store && state.me.store.slug === s.slug))) ? html`<p><button class="btn btn--secondary btn--sm" type="button" data-ask-store>${icon("messages-square", 14)} Message this store</button></p>` : ""}
   ${state.me ? html`<p><button class="btn btn--ghost btn--sm" type="button" data-report-store>${icon("flag", 14)} Report this store</button></p>` : ""}

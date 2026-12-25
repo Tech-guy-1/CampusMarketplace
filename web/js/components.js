@@ -10,15 +10,25 @@ export const thumb = (p) => p.cover
   ? html`<img src="${imgUrl(p.cover, true)}" alt="${p.title}" loading="lazy" decoding="async" width="320" height="240">`
   : icon(p.category?.icon || "tag", 44);
 
+/** 4.8 (1.5k): a yellow star, the average out of 5, and how many reviews it is based on. */
+export const countShort = (n) => { n = Number(n) || 0; return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n); };
+export const stars = (st) => { const r = Number(st && st.rating) || 0, n = Number(st && st.reviews) || 0;
+  return html`<span class="rating" title="${r.toFixed(1)} out of 5 from ${n} review${n === 1 ? "" : "s"}"><span class="rating__star ${n ? "is-on" : ""}">${icon("star", 14)}</span><strong>${r.toFixed(1)}</strong><span class="muted">(${countShort(n)})</span></span>`; };
+export const deliveryBadge = (p) => p.delivery === "free" ? html`<span class="badge badge--success">${icon("truck", 12)} Free delivery</span>` : html`<span class="badge">${icon("map-pin", 12)} Self pickup</span>`;
+export const favButton = (p) => html`<button class="fav" type="button" data-fav="${p.id}" aria-pressed="${!!p.saved}">${icon("heart", 15)}<span>${p.saved ? "Saved to favourites" : "Add to favourites"}</span></button>`;
+
 export function productCard(p) {
-  return html`<a class="product-card" href="#/product/${p.slug}">
-    <div class="thumb tone-${p.category?.tone || 1}">${thumb(p)}</div>
-    <div class="product-card__body">
-      <h3 class="product-card__title">${p.title}</h3>
-      <span class="product-card__store">${icon("store", 12)} ${p.store.name}${verifiedBadge(p.store.verified)}</span>
-      <div class="product-card__foot"><span class="price">${money(p.price)}</span>
-        ${p.stock === 0 ? html`<span class="badge badge--danger">Sold out</span>` : html`<span class="badge">${CONDITIONS[p.condition]}</span>`}</div>
-    </div></a>`;
+  return html`<article class="product-card">
+    <a class="product-card__link" href="#/product/${p.slug}">
+      <div class="thumb tone-${p.category?.tone || 1}">${thumb(p)}</div>
+      <div class="product-card__body">
+        <h3 class="product-card__title">${p.title}</h3>
+        <div class="product-card__meta"><span>Qty ${p.stock}</span>${stars(p.stars)}</div>
+        <div class="price">${money(p.price)}</div>
+        <div class="cluster product-card__badges">${p.stock === 0 ? html`<span class="badge badge--danger">Sold out</span>` : html`<span class="badge">${CONDITIONS[p.condition]}</span>`}${deliveryBadge(p)}</div>
+        <span class="product-card__store">${icon("store", 12)} ${p.store.name}${verifiedBadge(p.store.verified)}</span>
+      </div></a>
+    <div class="product-card__foot">${favButton(p)}</div></article>`;
 }
 
 export function header(route) {
