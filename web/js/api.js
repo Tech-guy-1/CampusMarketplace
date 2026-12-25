@@ -53,25 +53,39 @@ async function encode(bitmap, side, quality) {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-export async function uploadPicture(file, { side = 1000, thumb = 360 } = {}) {
+export async function uploadPicture(file, { side = 2400, thumb = 480 } = {}) {
   if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new ApiError("Choose a JPEG, PNG or WebP picture.", 400);
   if (file.size > 12 * 1024 * 1024) throw new ApiError("That picture is too large. Choose one under 12 MB.", 400);
   const bitmap = await loadBitmap(file);
-  const [data, small] = [await encode(bitmap, side, 0.78), await encode(bitmap, thumb, 0.7)];
+  const [data, small] = [await encode(bitmap, side, 0.9), await encode(bitmap, thumb, 0.7)];
   return (await rpc("api_upload_image", { p_data: data, p_thumb: small })).id;
 }
 
 // ---- session ------------------------------------------------------------------------------
-export const state = { me: null, meError: "" };
+export const state = { me: null, guest: null, meError: "" };
 export async function loadMe() {
   const { data } = await sb.auth.getSession();
-  if (!data.session) { state.me = null; state.meError = ""; return null; }
+  if (!data.session) { state.me = null; state.guest = null; state.meError = ""; return null; }
   let me = null, err = "";
   for (let i = 0; i < 2 && !me; i++) {                 // one retry: the first call right after sign-in can fail
     try { me = await rpc("api_me"); if (!me) err = "Your account record was not found."; } catch (e) { err = e.message || "Could not reach the server."; if (i === 0) await new Promise((r) => setTimeout(r, 700)); }
   }
+  // A guest is someone who paid for a ticket without an account. They keep the public site, not the app frame.
+  if (me && me.is_guest) { state.guest = me; state.me = null; state.meError = ""; return null; }
+  state.guest = null;
   state.me = me; state.meError = me ? "" : err;       // only replaced at the end, so other pages never see a gap
   return me;
+}
+/** Lets a visitor buy a ticket without an account: Supabase gives them a private guest session in this browser. */
+export async function ensureSession() {
+  const { data } = await sb.auth.getSession();
+  if (data.session) return;
+  state.starting = true;
+  try {
+    const { error } = await sb.auth.signInAnonymously();
+    if (error) throw new ApiError("Buying without an account is not switched on yet. Please sign in or create an account to buy a ticket.", 400);
+    await loadMe();
+  } finally { setTimeout(() => { state.starting = false; }, 500); }
 }
 export async function signInWithGoogle(next) {
   try { sessionStorage.setItem("campus.next", next || "/"); } catch { /* private mode */ }

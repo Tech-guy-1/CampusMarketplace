@@ -14,20 +14,15 @@ async function home({ main }) {
   const d = await rpc("api_home");
   const cats = d.categories;
   main.innerHTML = html`
-<section class="hero"><div class="container"><div class="hero__grid"><div>
+<section class="hero"><div class="container"><div class="hero__grid hero__grid--center"><div>
   <p class="eyebrow">Student-run stores</p><h1>Buy and sell on campus, with people nearby.</h1>
   <p class="hero__lead">Textbooks, electronics, furniture and more from stores run by students. Search the marketplace, compare listings and meet on campus.</p>
-  <form class="search-bar search-bar--lg" role="search" data-search><label class="visually-hidden" for="home-q">Search the marketplace</label>
-    <div class="search-field">${icon("search", 18)}<input class="input" id="home-q" type="search" name="q" placeholder="Search textbooks, laptops, desks" maxlength="100"></div>
-    <button class="btn btn--lg" type="submit">Search</button></form>
-  <div class="quick-links" aria-label="Popular categories">${cats.slice(0, 5).map((c) => html`<a class="chip" href="#/marketplace?category=${c.slug}">${c.name}</a>`)}</div></div>
-  <aside class="hero__panel" aria-label="Newest listings"><div class="hero__panel-head"><h2 style="font-size:var(--text-base);margin:0">Just listed</h2><a class="btn btn--ghost btn--sm" href="#/marketplace">View all ${icon("arrow-right", 14, "icon--nudge")}</a></div>
-    <ul class="mini-list">${d.latest.length ? d.latest.slice(0, 4).map((p) => html`<li><a href="#/product/${p.slug}"><span class="thumb tone-${p.category.tone}">${thumb(p)}</span>
-      <span><span class="mini-list__title">${p.title}</span><br><span class="mini-list__meta">${p.store.name}</span></span><span class="price" style="font-size:var(--text-base)">${money(p.price)}</span></a></li>`) : html`<li class="muted">No listings yet.</li>`}</ul></aside></div>
+  <div class="quick-links" aria-label="Popular categories"><a class="chip" href="#/events">Tickets and events</a>${cats.slice(0, 5).map((c) => html`<a class="chip" href="#/marketplace?category=${c.slug}">${c.name}</a>`)}</div></div>
+</div>
   <div class="stats"><div class="stat"><strong>${d.stats.listings}</strong><span>Active listings</span></div><div class="stat"><strong>${d.stats.stores}</strong><span>Student stores</span></div><div class="stat"><strong>${cats.length}</strong><span>Categories</span></div></div>
 </div></section>
 <section class="band"><div class="container"><div class="section-head"><div><h2>Browse by category</h2><p>Jump straight to what you need.</p></div></div>
-  <div class="category-grid">${cats.map((c) => html`<a class="category-tile tone-${c.tone}" href="#/marketplace?category=${c.slug}"><span class="category-tile__icon">${icon(c.icon, 20)}</span><span><strong>${c.name}</strong><span>${plural(c.count, "listing")}</span></span></a>`)}</div></div></section>
+  <div class="category-grid"><a class="category-tile tone-1" href="#/events"><span class="category-tile__icon">${icon("ticket", 20)}</span><span><strong>Tickets and events</strong><span>Buy a ticket in minutes</span></span></a>${cats.map((c) => html`<a class="category-tile tone-${c.tone}" href="#/marketplace?category=${c.slug}"><span class="category-tile__icon">${icon(c.icon, 20)}</span><span><strong>${c.name}</strong><span>${plural(c.count, "listing")}</span></span></a>`)}</div></div></section>
 ${d.boosted.length ? html`<section class="band" aria-label="Trending now"><div class="container"><div class="section-head"><div><h2>Trending now 🔥</h2></div><a class="btn btn--secondary" href="#/marketplace">See all ${icon("arrow-right", 16, "icon--nudge")}</a></div>
   <div class="product-grid">${d.boosted.map((p) => productCard(p))}</div></div></section>` : ""}
 <section class="band"><div class="container"><div class="section-head"><div><h2>Latest listings</h2><p>Fresh from campus stores.</p></div><a class="btn btn--secondary" href="#/marketplace">Browse everything ${icon("arrow-right", 16, "icon--nudge")}</a></div>
@@ -49,7 +44,7 @@ async function marketplace({ main, query }) {
   <div class="shop"><details class="filters" open><summary>${icon("sliders-horizontal", 18)} Filters</summary>
     <form id="filter-form"><div class="field"><label class="label" for="q">Search</label><div class="search-field">${icon("search", 18)}<input class="input" id="q" type="search" name="q" value="${f.q}" placeholder="Books, laptops, desks" autocomplete="off" maxlength="100"></div></div>
       <fieldset class="filter-group"><legend>Category</legend><label class="radio-row"><input type="radio" name="category" value="" ${raw(f.category ? "" : "checked")}> All categories</label>
-        ${cats.map((c) => html`<label class="radio-row"><input type="radio" name="category" value="${c.slug}" ${raw(f.category === c.slug ? "checked" : "")}> ${c.name}</label>`)}</fieldset>
+        ${cats.map((c) => html`<label class="radio-row"><input type="radio" name="category" value="${c.slug}" ${raw(f.category === c.slug ? "checked" : "")}> ${c.name}</label>`)}<a class="radio-row" href="#/events" style="text-decoration:none">${icon("ticket", 14)} Tickets and events</a></fieldset>
       <fieldset class="filter-group"><legend>Condition</legend><label class="radio-row"><input type="radio" name="condition" value="" ${raw(f.condition ? "" : "checked")}> Any condition</label>
         ${Object.entries(CONDITIONS).map(([v, l]) => html`<label class="radio-row"><input type="radio" name="condition" value="${v}" ${raw(f.condition === v ? "checked" : "")}> ${l}</label>`)}</fieldset>
       <fieldset class="filter-group"><legend>Price (MK)</legend><div class="price-range"><input class="input" type="number" name="min" min="0" step="1" inputmode="numeric" placeholder="Min" aria-label="Minimum price" value="${f.min}"><input class="input" type="number" name="max" min="0" step="1" inputmode="numeric" placeholder="Max" aria-label="Maximum price" value="${f.max}"></div></fieldset>
@@ -221,8 +216,9 @@ async function pay({ main, params, onLeave }) {
     main.innerHTML = html`<section class="page"><div class="container" style="max-width:40rem">${pageHeader(what, "", "Payment")}
     <div class="card stack"><dl class="facts"><div><dt>Amount</dt><dd>${money(p.amount)} (${p.currency})</dd></div><div><dt>Store</dt><dd>${p.store}</dd></div>${p.product ? html`<div><dt>${p.purpose === "ticket" ? "Tickets" : "Product"}</dt><dd>${p.product}</dd></div>` : ""}<div><dt>Reference</dt><dd>${params.reference}</dd></div><div><dt>Status</dt><dd>${badge(p.status)}</dd></div></dl>
     ${p.status === "successful" && p.purpose === "ticket" ? html`${alertBox("success", "circle-check", html`<strong>Payment confirmed.</strong> Your tickets are below.`)}
-      <p style="margin:0"><strong>Keep your tickets safe:</strong> take a screenshot of this page, or click the <strong>Download</strong> button under each ticket to save it as a picture. You can also find them any time in My tickets.</p>
-      <div class="ticket-list" id="tix-after"><p class="muted">Loading your tickets...</p></div><a class="btn btn--secondary" href="#/tickets">Go to My tickets</a>`
+      <p style="margin:0"><strong>Save your tickets now:</strong> take a screenshot of this page, or click the <strong>Download</strong> button under each ticket to save it as a picture.</p>
+      ${alertBox("warning", "triangle-alert", html`<strong>Do not share your ticket online.</strong> Anyone who has the picture or the QR code can use it before you. Do not post it on WhatsApp status, Facebook or Instagram, and only show it at the door.`)}
+      <div class="ticket-list" id="tix-after"><p class="muted">Loading your tickets...</p></div>${state.guest ? html`<p class="help" style="margin:0">You paid without an account, so these tickets are kept in this browser. Download them now so you never lose them.</p>` : html`<a class="btn btn--secondary" href="#/tickets">Go to My tickets</a>`}`
     : p.status === "successful" ? html`${alertBox("success", "circle-check", html`Payment confirmed. Thank you.`)}<a class="btn" href="${p.purpose === "ticket" ? "#/tickets" : p.purpose === "store_registration" ? "#/seller" : "#/seller/boosts"}">${p.purpose === "ticket" ? "See my tickets" : p.purpose === "store_registration" ? "Go to your seller dashboard" : "Back to boosts"}</a>`
     : p.status === "pending" ? html`
       ${p.waiting ? alertBox("info", "smartphone", html`<strong>Waiting for your approval.</strong> A prompt was sent to ${p.mobile_masked}. Enter your mobile money PIN on that phone. This page updates by itself.`) : p.mobile_masked ? alertBox("warning", "clock", html`<strong>The prompt has expired.</strong> If you did not approve it, send a new one below. If you already paid, wait a minute.`) : ""}

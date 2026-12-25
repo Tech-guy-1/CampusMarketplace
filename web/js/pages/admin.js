@@ -1,6 +1,7 @@
 import { setTitle } from "../ui.js";
 // Administration. Every call is checked again by the database (is_admin), and every action needs a written reason and is audited.
-import { rpc, toast, on, nav, confirmDialog, money, dateTime, badge, label, html, raw, icon, empty, shell, table, card, pager } from "./shared.js";
+import { rpc, toast, on, nav, busy, formData, confirmDialog, money, dateTime, badge, label, html, raw, icon, empty, shell, table, card, pager, alertBox } from "./shared.js";
+import { toIso, toLocal } from "./events.js";
 
 const ITEMS = [["/manage", "Overview", "layout-dashboard"], ["/manage/users", "Users", "users"], ["/manage/stores", "Stores", "store"], ["/manage/products", "Products", "package"],
   ["/manage/boosts", "Boosts", "rocket"], ["/manage/payments", "Payments", "banknote"], ["/manage/reports", "Reports", "flag"], ["/manage/audit", "Audit log", "scroll-text"]];
@@ -33,8 +34,13 @@ async function overview({ main }) {
 
 async function users({ main, query }) {
   const r = await rpc("api_admin_users", { p_q: query.q || "", p_page: pg(query) });
-  page(main, "Users", "Admin rights can only be granted in the Supabase SQL editor.", "/manage/users", html`${filterBar("", query, null)}${table(["Email", "Name", "Role", "Store", "Joined"], r.items.map((u) => html`<tr><td>${u.email}</td><td>${u.full_name}</td><td>${u.is_admin ? badge("active") : ""} ${label(u.is_admin ? "admin" : u.role)}</td><td>${u.store || ""}</td><td>${dateTime(u.created_at)}</td></tr>`))}${pager(pg(query), pages(r.total), r.total, "user")}`);
+  page(main, "Users", "Admin rights can only be granted in the Supabase SQL editor.", "/manage/users", html`${filterBar("", query, null)}${table(["Email", "Name", "Role", "Store", "Joined", ""], r.items.map((u) => html`<tr><td>${u.email}</td><td>${u.full_name}</td><td>${u.is_admin ? badge("active") : ""} ${label(u.is_admin ? "admin" : u.role)}</td><td>${u.store || ""}</td><td>${dateTime(u.created_at)}</td><td>${u.is_admin || u.email.endsWith("@guest.invalid") ? "" : html`<button class="btn btn--secondary btn--sm" data-msg-user="${u.id}" data-name="${u.full_name || u.email}">${icon("messages-square", 14)} Message</button>`}</td></tr>`))}${pager(pg(query), pages(r.total), r.total, "user")}`);
   wire(main, "/manage/users", query);
+  on(main, "click", "[data-msg-user]", async (e, btn) => {
+    const body = await confirmDialog({ title: `Message ${btn.dataset.name}`, body: "They see this in their Messages and can reply there. They cannot start a conversation with the team themselves.", confirm: "Send message", reason: true, fieldLabel: "Your message" });
+    if (!body) return;
+    try { const r = await rpc("api_admin_message_user", { p_user: btn.dataset.msgUser, p_body: body }); nav(`/messages/${r.ref}`); } catch (x) { toast(x.message, "error"); }
+  });
 }
 
 async function stores({ main, query }) {
@@ -72,9 +78,30 @@ async function events({ main, query, reload }) {
   page(main, "Events and tickets", "Ticket money is paid into the platform's PayChangu account, so each store's total below is what you owe that store.", "/manage/events", html`
     ${card("Ticket sales by store", sales.length ? table(["Store", "Owner", "Tickets sold", "Checked in", "Total collected"], sales.map((x) => html`<tr><td><a href="#/manage/stores/${x.store_id}">${x.store}</a></td><td>${x.owner}</td><td>${x.tickets}</td><td>${x.checked_in}</td><td><strong>${money(x.gross)}</strong></td></tr>`)) : html`<p class="muted" style="margin:0">No tickets sold yet.</p>`)}
     ${filterBar("", query, ["draft", "published", "cancelled", "suspended"])}${r.items.length ? table(["Event", "Store", "Starts", "Status", "Sold", ""], r.items.map((e) => html`<tr><td><a href="#/events/${e.slug}">${e.title}</a></td><td>${e.store.name}</td><td>${dateTime(e.starts_at)}</td><td>${badge(e.status)}</td><td>${e.sold} of ${e.capacity}</td>
-      <td>${e.status === "suspended" ? html`<button class="btn btn--secondary btn--sm" data-a="restore" data-id="${e.id}">Restore</button>` : ["published", "draft"].includes(e.status) ? html`<button class="btn btn--secondary btn--sm" data-a="suspend" data-id="${e.id}">Suspend</button>` : ""}</td></tr>`)) : empty("calendar", "No events", "Events appear when store owners create them.")}${pager(pg(query), pages(r.total), r.total, "event")}`);
+      <td>${e.status === "suspended" ? html`<button class="btn btn--secondary btn--sm" data-a="restore" data-id="${e.id}">Restore</button>` : ["published", "draft"].includes(e.status) ? html`<button class="btn btn--secondary btn--sm" data-a="suspend" data-id="${e.id}">Suspend</button>` : ""} ${e.status !== "cancelled" ? html`<a class="btn btn--secondary btn--sm" href="#/manage/events/${e.id}/edit">Edit tickets</a>` : ""}</td></tr>`)) : empty("calendar", "No events", "Events appear when store owners create them.")}${pager(pg(query), pages(r.total), r.total, "event")}`);
   wire(main, "/manage/events", query);
   on(main, "click", "[data-a]", (e, b) => act(`${label(b.dataset.a)} this event`, "Write the reason. The store owner is told.", label(b.dataset.a), "api_admin_event_action", { p_id: b.dataset.id, p_action: b.dataset.a }, reload));
+}
+
+async function editEvent({ main, params }) {
+  const e = await rpc("api_admin_event", { p_id: params.id });
+  if (!e) { page(main, "Event not found", "", "/manage/events", html`<a class="btn" href="#/manage/events">Back</a>`); return; }
+  page(main, "Edit event and tickets", `${e.store.name}. Use this to correct mistakes. The store owner is told what you changed, and it is saved in the audit log.`, "/manage/events", html`<form class="stack" id="ae-form" novalidate>
+    ${card("Event", html`<div class="field"><label class="label" for="title">Event name</label><input class="input" id="title" name="title" value="${e.title}" maxlength="120" required></div>
+      <div class="field"><label class="label" for="venue">Venue</label><input class="input" id="venue" name="venue" value="${e.venue}" maxlength="160" required></div>
+      <div class="grid-2"><div class="field"><label class="label" for="starts">Starts</label><input class="input" id="starts" name="starts" type="datetime-local" value="${toLocal(e.starts_at)}" required></div>
+        <div class="field"><label class="label" for="ends">Ends</label><input class="input" id="ends" name="ends" type="datetime-local" value="${toLocal(e.ends_at)}"></div></div>`)}
+    ${card("Tickets", html`<div class="stack">${e.types.map((t) => html`<div class="card stack" data-type="${t.id}"><strong>${t.name}</strong> <span class="muted">${t.sold} sold, admits ${t.admits}</span>
+      <div class="grid-2"><div class="field"><label class="label">Price (MK)</label><input class="input" name="price" type="number" min="100" max="5000000" step="1" value="${t.price}" required></div>
+        <div class="field"><label class="label">Number of tickets (at least ${t.sold})</label><input class="input" name="quantity" type="number" min="${t.sold}" max="100000" step="1" value="${t.quantity}" required></div></div></div>`)}</div>`)}
+    ${card("Save", html`${e.status !== "published" ? html`<label class="radio-row"><input type="checkbox" name="publish" value="1" ${raw(["draft", "suspended"].includes(e.status) ? "checked" : "")}> Publish the event again so it shows in the marketplace</label>` : html`<p class="muted" style="margin:0">This event is published. Your changes show straight away.</p>`}
+      <div class="field"><label class="label" for="reason">Reason (the store owner sees it)</label><input class="input" id="reason" name="reason" maxlength="300" required placeholder="e.g. The price was entered wrongly"></div>
+      <div id="ae-error"></div><div class="cluster"><button class="btn" type="submit">Save changes</button><a class="btn btn--secondary" href="#/manage/events">Cancel</a></div>`)}</form>`);
+  const form = main.querySelector("#ae-form");
+  form.addEventListener("submit", async (ev) => { ev.preventDefault(); const d = formData(form), err = main.querySelector("#ae-error"); err.innerHTML = "";
+    const types = [...form.querySelectorAll("[data-type]")].map((r) => ({ id: r.dataset.type, price: Number(r.querySelector("[name=price]").value), quantity: Number(r.querySelector("[name=quantity]").value) }));
+    try { await busy(form.querySelector("button[type=submit]"), () => rpc("api_admin_edit_event", { p_id: e.id, p_title: d.title, p_venue: d.venue, p_starts_at: toIso(d.starts), p_ends_at: toIso(d.ends), p_types: types, p_publish: !!d.publish, p_reason: d.reason }));
+      toast("Saved and recorded in the audit log.", "success"); nav("/manage/events"); } catch (x) { err.innerHTML = alertBox("error", "circle-alert", x.message); } });
 }
 
 async function boosts({ main, reload }) {
@@ -118,6 +145,6 @@ async function audit({ main, query }) {
 
 export function register(route) {
   route("/manage", overview, "admin"); route("/manage/users", users, "admin"); route("/manage/stores", stores, "admin"); route("/manage/stores/:id", store, "admin");
-  route("/manage/products", products, "admin"); route("/manage/events", events, "admin"); route("/manage/boosts", boosts, "admin"); route("/manage/payments", payments, "admin"); route("/manage/payments/:id", payment, "admin");
+  route("/manage/products", products, "admin"); route("/manage/events", events, "admin"); route("/manage/events/:id/edit", editEvent, "admin"); route("/manage/boosts", boosts, "admin"); route("/manage/payments", payments, "admin"); route("/manage/payments/:id", payment, "admin");
   route("/manage/reports", reports, "admin"); route("/manage/audit", audit, "admin");
 }

@@ -152,3 +152,11 @@ body.is-app .toasts { right: .75rem; }
 .image-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .image-tile { display: grid; gap: .35rem; width: 7.5rem; }
 .image-tile img { width: 6rem; height: 6rem; object-fit: cover; border-radius: 8px; border: 1px solid var(--line-200); }
+
+.hero__grid--center { grid-template-columns: 1fr; text-align: center; justify-items: center; }
+.hero__grid--center h1, .hero__grid--center .hero__lead { margin-inline: auto; max-width: 40rem; }
+.hero__grid--center h1 { max-width: 22ch; }
+.hero__grid--center .quick-links { justify-content: center; }
+/* product pictures are shown whole, as uploaded: never cropped and never stretched bigger than they are */
+.thumb img, .gallery-thumb img, .image-tile img, .img-row img { object-fit: contain !important; background: #fff; }
+.thumb img { width: auto !important; height: auto !important; max-width: 100%; max-height: 100%; }

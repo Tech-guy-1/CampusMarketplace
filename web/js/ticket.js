@@ -24,10 +24,15 @@ export const accentOf = (d) => d.accent || (DESIGNS[d.design] || DESIGNS.flyer).
 const HEAD = '"Arial Black","Segoe UI Black","Helvetica Neue",Impact,Arial,sans-serif', BODY = 'system-ui,"Segoe UI",Roboto,Arial,sans-serif', MONO = 'ui-monospace,Menlo,Consolas,monospace';
 const money = (n) => "MK" + Number(n).toLocaleString("en-US");
 const dashed = (c) => String(c).match(/.{1,4}/g).join("-");
-function when(iso) {
-  const d = new Date(iso), f = (o) => new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Blantyre", ...o }).format(d);
-  return { dow: f({ weekday: "short" }).toUpperCase(), day: f({ day: "numeric" }), mon: f({ month: "short" }).toUpperCase(), year: f({ year: "numeric" }),
-    time: new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Blantyre", hour: "numeric", minute: "2-digit", hour12: true }).format(d) };
+function when(iso, endIso) {
+  const part = (v) => { const d = new Date(v), f = (o) => new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Blantyre", ...o }).format(d);
+    return { dow: f({ weekday: "short" }).toUpperCase(), day: f({ day: "numeric" }), mon: f({ month: "short" }).toUpperCase(), year: f({ year: "numeric" }),
+      time: new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Blantyre", hour: "numeric", minute: "2-digit", hour12: true }).format(d) }; };
+  const s = part(iso), e = endIso ? part(endIso) : null, same = e && e.day === s.day && e.mon === s.mon && e.year === s.year;
+  // dates: "25 DEC 2026" or "25 DEC - 27 DEC 2026"; range: "6:00 PM - 11:00 PM" or "6:00 PM - 27 DEC 11:00 PM"
+  return { ...s, dates: e && !same ? `${s.day} ${s.mon} - ${e.day} ${e.mon} ${e.year}` : `${s.day} ${s.mon} ${s.year}`,
+    range: !e ? s.time : same ? `${s.time} - ${e.time}` : `${s.time} - ${e.day} ${e.mon} ${e.time}`,
+    dm: e && !same ? `${s.day}-${e.day} ${e.mon}` : `${s.day} ${s.mon}` };
 }
 const lum = (hex) => { const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const onColour = (hex) => (lum(hex) > 0.4 ? "#111111" : "#ffffff");
@@ -77,10 +82,10 @@ function movie(c, d, A, cv, lg, T, code) {
   if (lg) cover(c, lg, 370, 34, 66, 66, 0.5, 8);
   text(c, (d.organiser || d.store || "").toUpperCase(), lg ? 452 : 370, 80, "#f3f4f6", 26, 700, BODY, "left", 380);
   block(c, d.title.toUpperCase(), 370, 130, 450, 240, "#f4d58d", 120);
-  pin(c, 380, 462, 30, "#e5e7eb"); text(c, `${d.venue}    ${T.time}`, 404, 458, "#f3f4f6", 28, 600, BODY, "left", 560);
+  pin(c, 380, 462, 30, "#e5e7eb"); text(c, `${d.venue}    ${T.range}`, 404, 458, "#f3f4f6", 28, 600, BODY, "left", 560);
   c.fillStyle = A; c.beginPath(); c.arc(925, 200, 90, 0, 7); c.fill(); text(c, money(d.price), 925, 212, onColour(A), 42, 900, HEAD, "center", 140);
   c.fillStyle = A; c.fillRect(1010, 50, 70, 400); vtext(c, d.type.toUpperCase() + (d.admits > 1 ? ` (ADMITS ${d.admits})` : ""), 1045, 250, 360, 38, onColour(A), 900, HEAD);
-  c.fillStyle = A; c.fillRect(1120, 50, 350, 56); text(c, `${T.day} ${T.mon} ${T.year}`, 1295, 90, onColour(A), 32, 800, BODY, "center", 320);
+  c.fillStyle = A; c.fillRect(1120, 50, 350, 56); text(c, T.dates, 1295, 90, onColour(A), 32, 800, BODY, "center", 320);
   qr(c, d.code, 1120, 130, 160);
   text(c, "ADMITS", 1300, 165, "#e5e7eb", 20, 700); text(c, String(d.admits), 1300, 215, "#fff", 52, 900, HEAD);
   block(c, d.holder, 1300, 232, 170, 56, "#f3f4f6", 24, 700, BODY);
@@ -93,7 +98,7 @@ function flyer(c, d, A, cv, lg, T, code) {
   c.fillStyle = "#fff"; c.fillRect(0, 425, 1090, 75); pin(c, 50, 475, 36, A); text(c, d.venue, 84, 466, "#111", 30, 800, BODY, "left", d.contact ? 560 : 900);
   if (d.contact) text(c, d.contact, 1060, 466, "#111", 28, 700, BODY, "right", 360);
   c.fillStyle = A; c.beginPath(); c.arc(960, 120, 88, 0, 7); c.fill(); const t = onColour(A);
-  text(c, T.day, 960, 128, t, 60, 900, HEAD, "center"); text(c, `${T.mon} ${T.year}`, 960, 158, t, 24, 800, BODY, "center", 150); text(c, T.time, 960, 186, t, 20, 700, BODY, "center");
+  text(c, T.day, 960, 128, t, 60, 900, HEAD, "center"); text(c, `${T.mon} ${T.year}`, 960, 158, t, 24, 800, BODY, "center", 150); text(c, T.range, 960, 186, t, 20, 700, BODY, "center", 160);
   dashV(c, 1090, 0, H, "#6b7280"); qr(c, d.code, 1185, 36, 230, 14);
   text(c, "SCAN AT THE DOOR", 1300, 292, "#111", 24, 800, BODY, "center", 360); text(c, d.type + (d.admits > 1 ? ` (admits ${d.admits})` : ""), 1300, 336, "#111", 32, 800, BODY, "center", 380);
   text(c, money(d.price), 1300, 392, A, 50, 900, HEAD, "center", 380); text(c, d.holder, 1300, 436, "#374151", 24, 600, BODY, "center", 380); text(c, code, 1300, 474, "#111", 24, 700, MONO, "center");
@@ -104,7 +109,7 @@ function nightlife(c, d, A, cv, lg, T, code) {
   if (lg) cover(c, lg, 50, 28, 56, 56, 0.5, 8);
   text(c, (d.organiser || d.store || "").toUpperCase() + (d.organiser ? " PRESENTS" : ""), lg ? 122 : 50, 66, "#e5e7eb", 24, 700, BODY, "left", 400);
   block(c, d.title.toUpperCase(), 50, 96, 560, 220, "#fff", 120);
-  c.fillStyle = "#22c55e"; c.fillRect(50, 334, 390, 46); text(c, `${T.dow} ${T.day} ${T.mon} ${T.year}  ${T.time}`, 245, 367, "#06210f", 26, 900, BODY, "center", 370);
+  c.fillStyle = "#22c55e"; c.fillRect(50, 334, 390, 46); text(c, `${T.dow} ${T.dates}  ${T.range}`, 245, 367, "#06210f", 26, 900, BODY, "center", 370);
   pin(c, 62, 438, 38, "#ef4444"); block(c, d.venue, 92, 408, 480, 60, "#fff", 34, 900, HEAD, 1.05);
   if (d.extra) text(c, d.extra, 50, 482, "#cbd5e1", 22, 600, BODY, "left", 560);
   c.fillStyle = A; c.fillRect(1130, 0, 370, H); const t = onColour(A);
@@ -115,7 +120,7 @@ function bold(c, d, A, cv, lg, T, code) {
   c.fillStyle = A; c.fillRect(0, 0, W, H); const t = onColour(A);
   if (lg) cover(c, lg, 50, 28, 62, 62, 0.5, 10);
   text(c, T.day, 50, 250, t, 180, 900, HEAD); text(c, `${T.mon} ${T.year}`, 56, 304, t, 52, 900, HEAD, "left", 330);
-  c.fillStyle = "#dc2626"; c.fillRect(56, 326, 220, 52); text(c, T.time, 166, 364, "#fff", 32, 900, BODY, "center");
+  c.fillStyle = "#dc2626"; c.fillRect(56, 326, 220, 52); text(c, T.range, 166, 364, "#fff", 32, 900, BODY, "center", 200);
   block(c, d.venue.toUpperCase(), 56, 398, 380, 90, t, 28, 800, BODY, 1.15);
   text(c, (d.organiser || d.store || "").toUpperCase(), lg ? 130 : 480, lg ? 66 : 62, t, 24, 700, BODY, "left", 520);
   block(c, d.title.toUpperCase(), 480, 90, 590, 190, t, 120);
@@ -134,10 +139,10 @@ function boarding(c, d, A, cv, lg, T, code) {
   block(c, d.title.toUpperCase(), 50, 90, cv ? 610 : 900, 230, A, 128);
   if (d.organiser || d.store) text(c, "Presented by " + (d.organiser || d.store), 50, 354, "#444", 26, 600, BODY, "left", 620);
   if (d.extra) text(c, d.extra, 50, 392, "#555", 22, 500, BODY, "left", 620);
-  pin(c, 62, 462, 34, A); text(c, `${d.venue}   ${T.time}`, 90, 458, "#111", 28, 800, BODY, "left", 560);
+  pin(c, 62, 462, 34, A); text(c, `${d.venue}   ${T.range}`, 90, 458, "#111", 28, 800, BODY, "left", 560);
   if (cv) cover(c, cv, 700, 70, 270, 340, 0.5, 14);
   const t = onColour(A), lab = (s, y) => text(c, s, 1050, y, t === "#fff" ? "rgba(255,255,255,.7)" : "rgba(0,0,0,.6)", 16, 800), val = (s, y, sz = 28) => text(c, s, 1050, y, t, sz, 800, BODY, "left", 210);
-  lab("TICKET HOLDER", 70); val(d.holder, 102); lab("DATE", 150); val(`${T.day} ${T.mon} ${T.year}`, 182); lab("TICKET", 232); val(d.type, 264); lab("PRICE", 314); val(money(d.price), 346);
+  lab("TICKET HOLDER", 70); val(d.holder, 102); lab("DATE", 150); val(T.dates, 182); lab("TICKET", 232); val(d.type, 264); lab("PRICE", 314); val(money(d.price), 346);
   qr(c, d.code, 1290, 60, 180, 12); text(c, code, 1380, 280, t, 22, 700, MONO, "center", 190); if (d.contact) text(c, d.contact, 1380, 318, t, 22, 700, BODY, "center", 190);
   text(c, "SCAN AT THE DOOR", 1050, 450, t, 22, 800, BODY, "left", 400);
 }
@@ -147,7 +152,7 @@ function fair(c, d, A, cv, lg, T, code) {
   if (lg) cover(c, lg, 410, 28, 58, 58, 0.5, 10);
   text(c, (d.organiser || d.store || "").toUpperCase(), lg ? 482 : 410, 66, "#166534", 24, 800, BODY, "left", 460);
   block(c, d.title.toUpperCase(), 410, 96, 640, 190, "#166534", 120);
-  c.fillStyle = "#166534"; c.fillRect(410, 306, 270, 110); text(c, `${T.day} ${T.mon}`, 545, 366, "#fff", 54, 900, HEAD, "center", 250); text(c, `${T.year}  ${T.time}`, 545, 402, "#d9f99d", 26, 800, BODY, "center", 250);
+  c.fillStyle = "#166534"; c.fillRect(410, 306, 270, 110); text(c, T.dm, 545, 366, "#fff", 54, 900, HEAD, "center", 250); text(c, `${T.year}  ${T.range}`, 545, 402, "#d9f99d", 26, 800, BODY, "center", 250);
   if (d.extra) block(c, d.extra, 710, 306, 340, 110, "#14532d", 22, 700, BODY);
   pin(c, 420, 466, 32, A); text(c, d.venue, 446, 462, "#14532d", 26, 800, BODY, "left", 600);
   c.fillStyle = A; c.fillRect(1090, 0, 410, H); const t = onColour(A);
@@ -164,12 +169,12 @@ export async function drawTicket(canvas, d) {
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const A = accentOf(d), layout = LAYOUT[d.design] || flyer;
   c.clearRect(0, 0, W, H); c.textBaseline = "alphabetic";
-  layout(c, { ...d, title: d.title || "Your event", venue: d.venue || "Venue", type: d.type || "Ticket", holder: d.holder || "Ticket holder" }, A, cv, lg, when(d.starts_at || Date.now() + 864e6), dashed(d.code || "ABCDEFGH1234"));
+  layout(c, { ...d, title: d.title || "Your event", venue: d.venue || "Venue", type: d.type || "Ticket", holder: d.holder || "Ticket holder" }, A, cv, lg, when(d.starts_at || Date.now() + 864e6, d.ends_at), dashed(d.code || "ABCDEFGH1234"));
   return canvas;
 }
 /** Builds a ticket from a row returned by api_my_tickets. */
 export const fromTicket = (t) => ({ design: t.event.design, accent: t.event.accent, title: t.event.title, organiser: t.event.organiser, extra: t.event.extra, contact: t.event.contact, venue: t.event.venue,
-  starts_at: t.event.starts_at, type: t.type, price: t.price, admits: t.admits, holder: t.holder, code: t.code, store: t.store, cover: t.event.cover, logo: t.event.logo });
+  starts_at: t.event.starts_at, ends_at: t.event.ends_at, type: t.type, price: t.price, admits: t.admits, holder: t.holder, code: t.code, store: t.store, cover: t.event.cover, logo: t.event.logo });
 export const fileName = (d) => `Ticket ${d.title} ${dashed(d.code)}`.replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, " ") + ".png";
 export function download(canvas, name) {
   canvas.toBlob((blob) => { if (!blob) return; const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png");

@@ -11,8 +11,8 @@ let ready = false;
 // (it used to wipe whatever you were typing). Only a change of person redraws.
 sb.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { try { sessionStorage.removeItem("campus.recovery"); } catch { /* ignore */ } location.hash = "#/reset-password"; }
-  if (!ready) return;
-  const uid = session && session.user ? session.user.id : null, known = state.me ? state.me.id : null;
+  if (!ready || state.starting) return;
+  const uid = session && session.user ? session.user.id : null, known = state.me ? state.me.id : state.guest ? state.guest.id : null;
   if ((event === "SIGNED_IN" && uid !== known) || (event === "SIGNED_OUT" && known)) setTimeout(async () => { await loadMe(); render(); }, 0);
 });
 // A link that failed (expired or already used) comes back as #error=... which would break the router.
@@ -45,7 +45,8 @@ async function render() {
   const { r, params } = match;
   if (r.guard === "seller" && state.me && state.me.role !== "seller") await loadMe(); // the role changes when a store is created
   const me = state.me;
-  if (r.guard && !me) return nav2(`/signin?next=${encodeURIComponent(path)}`);
+  const guestOk = !me && state.guest && /^\/(pay\/[^/]+|tickets)$/.test(path); // a ticket buyer without an account may pay and see their tickets
+  if (r.guard && !me && !guestOk) return nav2(`/signin?next=${encodeURIComponent(path)}`);
   if (r.guard === "seller" && me.role !== "seller") return nav2("/sell");
   if (r.guard === "admin" && !me.is_admin) { main.innerHTML = notFound(); return; }
   // Administrators oversee the site: they have no account area, no store and no "become a seller".
