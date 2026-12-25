@@ -1,6 +1,6 @@
 // Makes the site open fast: the app files are saved in the browser on the first visit, and pictures are
 // kept after they are first seen. Change VERSION whenever you publish an update.
-const VERSION = "v24";
+const VERSION = "v25";
 const APP = "campus-app-" + VERSION, PICS = "campus-pics";
 const FILES = ["./", "index.html", "css/main.css", "css/app.css", "css/polish.css", "img/logo.svg", "js/config.js", "js/vendor/supabase.js", "js/vendor/qrcode.js",
   "js/app.js", "js/api.js", "js/ui.js", "js/icons.js", "js/components.js", "js/ticket.js",

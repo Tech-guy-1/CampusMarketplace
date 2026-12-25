@@ -261,3 +261,25 @@ main > * { animation: fade-in .2s var(--ease-out) both; }
   .product-card .price { font-size: 1.0625rem; }
   .product-card__foot .fav { font-size: .8125rem; min-height: 2.375rem; padding: 0 .25rem; }
 }
+
+/* ---- home: why students love it, how it works ---- */
+.band--clean { border-top: 0; }
+.section-title { text-align: center; max-width: 40rem; margin: 0 auto var(--space-6); }
+.section-title h2 { margin: 0 0 var(--space-2); }
+.section-title p:not(.eyebrow) { color: var(--ink-500); margin: 0; }
+
+.why-grid, .how-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.why-card, .how-card { position: relative; background: #fff; border: 1px solid var(--line-200); border-radius: var(--radius-lg); padding: var(--space-5); transition: transform .2s var(--ease-out), box-shadow .2s var(--ease-out), border-color .2s var(--ease-out); }
+.why-card:hover, .how-card:hover { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(15, 23, 42, .08); border-color: var(--brand-600); }
+.why-card h3, .how-card h3 { font-size: var(--text-lg); margin: var(--space-3) 0 var(--space-2); }
+.why-card p, .how-card p { margin: 0; color: var(--ink-500); font-size: var(--text-sm); line-height: 1.55; }
+.why-card__icon, .how-card__icon { display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; border-radius: 14px; background: var(--brand-600); color: #fff; transition: transform .2s var(--ease-out); }
+.why-card:hover .why-card__icon, .how-card:hover .how-card__icon { transform: scale(1.08) rotate(-4deg); }
+.why__close { text-align: center; max-width: 36rem; margin: var(--space-6) auto 0; font-size: var(--text-lg); font-weight: 600; color: var(--ink-900); }
+.how-card { text-align: center; padding-top: var(--space-6); }
+.how-card__icon { background: var(--brand-50); color: var(--brand-600); width: 3.5rem; height: 3.5rem; border-radius: 50%; }
+.how-card__num { position: absolute; top: -1rem; left: 50%; transform: translateX(-50%); width: 2rem; height: 2rem; border-radius: 50%; background: var(--brand-600); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px #fff; }
+.how { padding-top: var(--space-8, 4rem); }
+@media (max-width: 62rem) { .why-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 40rem) { .why-grid, .how-grid { grid-template-columns: 1fr; } .how-grid { gap: var(--space-5); } .why-card, .how-card { padding: var(--space-4); } .why__close { font-size: var(--text-base); } }
+@media (prefers-reduced-motion: reduce) { .why-card, .how-card, .why-card__icon, .how-card__icon { transition: none; } .why-card:hover, .how-card:hover { transform: none; } }

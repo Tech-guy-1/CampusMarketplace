@@ -25,12 +25,20 @@ async function home({ main }) {
   <div class="category-grid">${cats.map((c) => html`<a class="category-tile tone-${c.tone}" href="#/marketplace?category=${c.slug}"><span class="category-tile__icon">${icon(c.icon, 20)}</span><span><strong>${c.name}</strong><span>${plural(c.count, "listing")}</span></span></a>`)}</div></div></section>
 ${d.boosted.length ? html`<section class="band" aria-label="Trending now"><div class="container"><div class="section-head"><div><h2>Trending now 🔥</h2></div><a class="btn btn--secondary" href="#/marketplace">See all ${icon("arrow-right", 16, "icon--nudge")}</a></div>
   <div class="product-grid">${d.boosted.map((p) => productCard(p))}</div></div></section>` : ""}
-<section class="band"><div class="container"><div class="section-head"><div><h2>Latest listings</h2><p>Fresh from campus stores.</p></div><a class="btn btn--secondary" href="#/marketplace">Browse everything ${icon("arrow-right", 16, "icon--nudge")}</a></div>
-  ${d.latest.length ? html`<div class="product-grid">${d.latest.map((p) => productCard(p))}</div>` : empty("package-open", "No listings yet", "Be the first to open a store and list something.")}</div></section>
-<section class="band"><div class="container"><div class="section-head"><div><h2>How it works</h2></div></div><ol class="steps">
-  <li><h3>Browse</h3><p>Search by keyword or filter by category, condition and price to find what you need.</p></li>
-  <li><h3>Check the store</h3><p>Every listing belongs to a store. Open its page to see what else it sells.</p></li>
-  <li><h3>Meet on campus</h3><p>Arrange a handover in a public campus spot and inspect the item before you pay.</p></li></ol></div></section>
+<section class="band band--clean why" aria-labelledby="why-h"><div class="container"><div class="section-title"><p class="eyebrow">Made for MUST</p><h2 id="why-h">Why Students Love Campus Marketplace</h2><p>Your WhatsApp groups are great for chatting. Not so great for shopping.</p></div>
+  <div class="why-grid">${[
+    ["layout-grid", "Everything in One Place", "No more hopping between WhatsApp groups. Products and services from fellow students, all in one marketplace."],
+    ["zap", "Find What You Need Faster", "Browse by category and skip the endless scrolling through chats and adverts."],
+    ["megaphone", "More Visibility for Student Businesses", "Your business gets its own space. Your adverts stay put instead of sinking under unrelated messages."],
+    ["graduation-cap", "Built for Campus Life", "Designed around MUST students, so buyers and sellers on campus find each other easily."],
+    ["package-open", "Discover Hidden Gems", "Find cool products, cheap services and student businesses your usual groups never showed you."],
+    ["list-checks", "Less Noise, More Business", "No random chats, jokes or lecture talk getting between you and what you came for."],
+  ].map(([i, t, d]) => html`<article class="why-card"><span class="why-card__icon">${icon(i, 24)}</span><h3>${t}</h3><p>${d}</p></article>`)}</div>
+  <p class="why__close">Whether you're looking to buy, sell or discover something new, your campus marketplace is just a click away.</p></div></section>
+<section class="band band--clean how" aria-labelledby="how-h"><div class="container"><div class="section-title"><p class="eyebrow">Simple as 1, 2, 3</p><h2 id="how-h">How it works</h2></div><ol class="how-grid">
+  <li class="how-card"><span class="how-card__num">1</span><span class="how-card__icon">${icon("search", 24)}</span><h3>Browse</h3><p>Search by keyword or filter by category, condition and price to find what you need.</p></li>
+  <li class="how-card"><span class="how-card__num">2</span><span class="how-card__icon">${icon("store", 24)}</span><h3>Check the store</h3><p>Every listing belongs to a store. Open its page to see what else it sells.</p></li>
+  <li class="how-card"><span class="how-card__num">3</span><span class="how-card__icon">${icon("handshake", 24)}</span><h3>Meet on campus</h3><p>Arrange a handover in a public campus spot and inspect the item before you pay.</p></li></ol></div></section>
 <section class="band"><div class="container"><div class="cta-card"><div><h2>Have something to sell?</h2><p>Create an account, open a store under your business or brand name, and list your first product.</p></div>
   ${state.me ? (state.me.role === "seller" ? html`<a class="btn btn--lg" href="#/seller">Go to seller dashboard ${icon("arrow-right", 18, "icon--nudge")}</a>` : html`<a class="btn btn--lg" href="#/sell">Become a seller ${icon("arrow-right", 18, "icon--nudge")}</a>`)
   : html`<a class="btn btn--lg" href="#/signin?mode=signup">Create an account ${icon("arrow-right", 18, "icon--nudge")}</a>`}</div></div></section>`;
