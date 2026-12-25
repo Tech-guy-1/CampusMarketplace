@@ -91,6 +91,24 @@ document.addEventListener("campus:me", () => { frame(here().path); });
 
 window.addEventListener("hashchange", () => { if (ready) render(); });
 
+// Keep the menu badges honest: re-check every 30 seconds and whenever the tab comes back into view.
+let counting = false;
+async function refreshCounts() {
+  if (counting || !ready || !state.me || document.hidden) return;
+  counting = true;
+  try {
+    const a = state.me, before = `${a.unread_messages}/${a.unread_notifications}`;
+    await loadMe();
+    const b = state.me;
+    if (b && `${b.unread_messages}/${b.unread_notifications}` !== before) {
+      if (here().path === "/account/notifications") render(); else frame(here().path);
+    }
+  } catch (e) {} finally { counting = false; }
+}
+setInterval(refreshCounts, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCounts(); });
+window.addEventListener("focus", refreshCounts);
+
 const pages = await Promise.all([import("./pages/public.js"), import("./pages/auth.js"), import("./pages/buyer.js"), import("./pages/seller.js"), import("./pages/admin.js"), import("./pages/events.js")]);
 pages.forEach((p) => p.register(route));
 

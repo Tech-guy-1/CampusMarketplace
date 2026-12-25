@@ -54,7 +54,12 @@ async function notifications({ main }) {
   const list = await rpc("api_notifications");
   page(main, "Notifications", "", "/account/notifications", list.length ? html`<div class="stack">${list.map((n) => html`<a class="inbox-row ${n.read_at ? "" : "inbox-row--unread"}" href="${n.link || "#/account"}"><span><strong>${n.title}</strong><br><span class="muted">${n.body}</span></span><span class="muted">${dateTime(n.created_at)}</span></a>`)}</div>`
     : empty("bell", "No notifications", "Order updates and messages show up here."));
-  if (list.some((n) => !n.read_at)) { await rpc("api_read_notifications").catch(() => {}); loadMe().then(() => document.dispatchEvent(new Event("campus:me"))).catch(() => {}); }
+  // Mark everything read (retry once), then refresh the numbers on the menu. Done whenever the badge shows a number, even if the list looks read.
+  if (list.some((n) => !n.read_at) || Number(state.me?.unread_notifications) > 0) {
+    let done = false;
+    for (let i = 0; i < 2 && !done; i++) { try { await rpc("api_read_notifications"); done = true; } catch (e) { await new Promise((r) => setTimeout(r, 500)); } }
+    try { await loadMe(); document.dispatchEvent(new Event("campus:me")); } catch (e) {}
+  }
 }
 
 async function profile({ main }) {
