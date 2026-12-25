@@ -184,3 +184,6 @@ main > * { animation: fade-in .2s var(--ease-out) both; }
 .card > .card__title + * { margin-top: 0; }
 .card > .card__title { margin-bottom: var(--space-3); }
 .stack > .cluster:last-child { margin-top: var(--space-2); }
+.browse-bar { display: flex; justify-content: center; margin: var(--space-5) 0 var(--space-6); }
+.scan-found { border-color: var(--brand-600); animation: rise .25s var(--ease-out); }
+.mono { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; letter-spacing: .04em; }

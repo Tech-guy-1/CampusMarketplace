@@ -40,7 +40,11 @@ async function marketplace({ main, query }) {
   setTitle("Marketplace");
   const cats = await rpc("api_categories");
   const f = { q: query.q || "", category: query.category || "", condition: query.condition || "", min: query.min || "", max: query.max || "", sort: query.sort || "newest", page: Number(query.page) || 1 };
-  main.innerHTML = html`<section class="page"><div class="container">${pageHeader("Marketplace", "Search listings from student-run stores, then filter by category, condition and price.")}
+  // Trending now comes first. The full list (search, categories, all products) opens when the person asks for it, or when they search or filter.
+  const browsing = query.browse === "1" || !!(f.q || f.category || f.condition || f.min || f.max || f.page > 1 || query.sort);
+  main.innerHTML = html`<section class="page"><div class="container">${pageHeader("Marketplace", "Student-run stores, all in one place.")}<div id="top-host"></div>
+  <div class="browse-bar">${browsing ? html`<a class="btn btn--secondary" href="#/marketplace">${icon("chevron-up", 16)} Hide all products</a>` : html`<a class="btn" id="show-all" href="#/marketplace?browse=1">${icon("layout-grid", 16)} Show all categories</a>`}</div>
+  <div id="browse" ${raw(browsing ? "" : "hidden")}>
   <div class="shop"><details class="filters" open><summary>${icon("sliders-horizontal", 18)} Filters</summary>
     <form id="filter-form"><div class="field"><label class="label" for="q">Search</label><div class="search-field">${icon("search", 18)}<input class="input" id="q" type="search" name="q" value="${f.q}" placeholder="Books, laptops, desks" autocomplete="off" maxlength="100"></div></div>
       <fieldset class="filter-group"><legend>Category</legend><label class="radio-row"><input type="radio" name="category" value="" ${raw(f.category ? "" : "checked")}> All categories</label>
@@ -49,19 +53,18 @@ async function marketplace({ main, query }) {
         ${Object.entries(CONDITIONS).map(([v, l]) => html`<label class="radio-row"><input type="radio" name="condition" value="${v}" ${raw(f.condition === v ? "checked" : "")}> ${l}</label>`)}</fieldset>
       <fieldset class="filter-group"><legend>Price (MK)</legend><div class="price-range"><input class="input" type="number" name="min" min="0" step="1" inputmode="numeric" placeholder="Min" aria-label="Minimum price" value="${f.min}"><input class="input" type="number" name="max" min="0" step="1" inputmode="numeric" placeholder="Max" aria-label="Maximum price" value="${f.max}"></div></fieldset>
       <button class="btn btn--block" type="submit">Apply filters</button></form></details>
-    <div id="results" aria-live="polite"></div></div></div></section>`;
+    <div id="results" aria-live="polite"></div></div></div></div></section>`;
   const results = main.querySelector("#results"), form = main.querySelector("#filter-form");
-  // Event tickets sit in the marketplace too, so people can buy a ticket without leaving it.
-  if (f.page === 1) Promise.all([rpc("api_trending").catch(() => []), ((!f.q && !f.category && !f.condition && !f.min && !f.max) || f.category === "tickets-and-events") ? rpc("api_events", { p_q: "", p_page: 1 }).catch(() => ({ items: [] })) : { items: [] }]).then(([tr, ev]) => {
-    if (!main.isConnected) return;
-    const box = main.querySelector(".container");
-    if (ev.items.length) box.insertAdjacentHTML("afterbegin", html`<section aria-labelledby="ev-h" class="stack" style="margin-bottom:var(--space-6)"><div class="cluster" style="justify-content:space-between"><h2 id="ev-h" style="margin:0">Event tickets</h2><a href="#/events">See all events</a></div><div class="event-grid" style="margin-top:0">${ev.items.slice(0, 6).map(eventCard)}</div></section>`.toString());
-    // Trending now is always the first thing on the page
-    if (tr.length) box.insertAdjacentHTML("afterbegin", html`<section aria-labelledby="tr-h" class="stack" style="margin-bottom:var(--space-6)"><h2 id="tr-h" style="margin:0">Trending now 🔥</h2><div class="product-grid">${tr.map((p) => productCard(p))}</div></section>`.toString());
+  // Trending now is always the first thing on the page. Event tickets show when the Tickets and events category is open.
+  Promise.all([rpc("api_trending").catch(() => []), f.category === "tickets-and-events" ? rpc("api_events", { p_q: "", p_page: 1 }).catch(() => ({ items: [] })) : { items: [] }]).then(([tr, ev]) => {
+    const host = main.querySelector("#top-host"); if (!host) return;
+    host.innerHTML = (tr.length ? html`<section aria-labelledby="tr-h" class="stack" style="margin-bottom:var(--space-5)"><h2 id="tr-h" style="margin:0">Trending now 🔥</h2><div class="product-grid">${tr.map((p) => productCard(p))}</div></section>`.toString() : "")
+      + (ev.items.length ? html`<section aria-labelledby="ev-h" class="stack" style="margin-bottom:var(--space-5)"><div class="cluster" style="justify-content:space-between"><h2 id="ev-h" style="margin:0">Event tickets</h2><a href="#/events">See all events</a></div><div class="event-grid" style="margin-top:0">${ev.items.slice(0, 6).map(eventCard)}</div></section>`.toString() : "");
   });
-  const go = (extra = {}) => { const v = { ...formData(form), sort: f.sort, ...extra }; const qs = new URLSearchParams(Object.entries(v).filter(([, x]) => x !== "" && x != null && !(x === "newest") && !(x === 1))); nav("/marketplace" + (qs.toString() ? "?" + qs : "")); };
+  const go = (extra = {}) => { const v = { ...formData(form), sort: f.sort, ...extra }; const qs = new URLSearchParams(Object.entries(v).filter(([, x]) => x !== "" && x != null && !(x === "newest") && !(x === 1))); qs.set("browse", "1"); nav("/marketplace?" + qs); };
   form.addEventListener("submit", (e) => { e.preventDefault(); go({ page: 1 }); });
   form.addEventListener("change", (e) => { if (e.target.type === "radio") go({ page: 1 }); });
+  if (!browsing) return;
   results.innerHTML = html`<p class="muted">Loading...</p>`;
   let r;
   try { r = await rpc("api_products", { p_q: f.q, p_category: f.category, p_condition: f.condition, p_min: f.min === "" ? null : Number(f.min), p_max: f.max === "" ? null : Number(f.max), p_sort: f.sort, p_page: f.page, p_size: 12 }); }

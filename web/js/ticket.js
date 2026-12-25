@@ -164,6 +164,7 @@ const LAYOUT = { movie, flyer, nightlife, bold, boarding, fair };
 
 /** d: {design, accent, title, organiser, extra, contact, venue, starts_at, type, price, admits, holder, code, store, cover, logo} */
 export async function drawTicket(canvas, d) {
+  d = { ...d, contact: d.contact ? "Help: " + String(d.contact).replace(/^(help|support)\s*:?\s*/i, "") : "" };
   canvas.width = W; canvas.height = H;
   const c = canvas.getContext("2d"), [cv, lg] = await Promise.all([loadImage(d.cover), loadImage(d.logo)]);
   if (document.fonts && document.fonts.ready) await document.fonts.ready;

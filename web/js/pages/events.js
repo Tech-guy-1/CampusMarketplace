@@ -114,7 +114,7 @@ async function eventForm({ main, params }) {
   main.innerHTML = shell(e ? "Edit event" : "Create an event", "Choose how the ticket looks, add your artwork and set your prices. Buyers pay on the spot and receive a ticket picture with its own QR code.", [], "", html`<form class="stack" id="event-form" novalidate>
     ${card("1. Event details", html`<div class="field"><label class="label" for="title">Event name</label><input class="input" id="title" name="title" value="${v.title}" maxlength="120" required></div>
       <div class="grid-2"><div class="field"><label class="label" for="organiser">Organiser <span class="optional">shown on the ticket</span></label><input class="input" id="organiser" name="organiser" value="${v.organiser}" maxlength="60"></div>
-        <div class="field"><label class="label" for="contact">Contact number <span class="optional">optional</span></label><input class="input" id="contact" name="contact" type="tel" value="${v.contact}" maxlength="30" placeholder="0999 123 456"></div></div>
+        <div class="field"><label class="label" for="contact">Support contact <span class="optional">optional, shown on the ticket</span></label><input class="input" id="contact" name="contact" type="tel" value="${v.contact}" maxlength="30" placeholder="0999 123 456"></div></div>
       <div class="field"><label class="label" for="venue">Venue</label><input class="input" id="venue" name="venue" value="${v.venue}" maxlength="160" required></div>
       <div class="grid-2"><div class="field"><label class="label" for="starts">Starts</label><input class="input" id="starts" name="starts" type="datetime-local" value="${toLocal(v.starts_at)}" required></div>
         <div class="field"><label class="label" for="ends">Ends <span class="optional">optional</span></label><input class="input" id="ends" name="ends" type="datetime-local" value="${toLocal(v.ends_at)}"></div></div>
@@ -165,7 +165,7 @@ async function manage({ main, params, reload }) {
     <div class="cluster">${badge(e.status)}${e.status === "published" ? html`<a href="#/events/${e.slug}">View public page</a>` : ""}${e.status === "suspended" ? html`<span class="muted">Suspended by the Campus Marketplace team. Check your messages.</span>` : ""}</div>
     <div class="stats">${stat(e.sold, "Tickets sold")}${stat(e.capacity - e.sold, "Left to sell")}${stat(e.checked_in, "Checked in")}${stat(money(e.revenue), "Collected")}</div>
     ${card("Ticket types", table(["Ticket", "Price", "Admits", "Sold", "Left", "Checked in"], e.types.map((t) => html`<tr><td>${t.name}</td><td>${money(t.price)}</td><td>${t.admits}</td><td>${t.sold} of ${t.quantity}</td><td>${t.available}</td><td>${t.checked_in}</td></tr>`)))}
-    ${card("Latest purchases", e.recent.length ? table(["Buyer", "Ticket", "Qty", "Amount", "When"], e.recent.map((r) => html`<tr><td>${r.buyer}</td><td>${r.type}</td><td>${r.quantity}</td><td>${money(r.amount)}</td><td>${dateTime(r.at)}</td></tr>`)) : html`<p class="muted" style="margin:0">No purchases yet.</p>`)}
+    ${card("Latest tickets", e.recent.length ? table(["Name on ticket", "Ticket", "Price", "Checked in"], e.recent.map((r) => html`<tr><td>${r.buyer}</td><td>${r.type}</td><td>${money(r.amount)}</td><td>${r.checked_in_at ? dateTime(r.checked_in_at) : html`<span class="muted">Not yet</span>`}</td></tr>`)) : html`<p class="muted" style="margin:0">No purchases yet.</p>`)}
     ${locked ? "" : html`<div class="cluster"><a class="btn" href="#/seller/events/${e.id}/edit">${icon("pencil", 16)} Edit</a><a class="btn btn--secondary" href="#/seller/scan">${icon("scan-line", 16)} Scan tickets</a>
       ${e.status === "published" ? html`<button class="btn btn--secondary" data-st="draft">Unpublish</button>` : html`<button class="btn btn--secondary" data-st="published">Publish</button>`}
       ${e.sold === 0 ? html`<button class="btn btn--ghost" data-del>${icon("trash-2", 16)} Delete</button>` : ""}</div>
@@ -191,13 +191,22 @@ async function scan({ main, onLeave }) {
     catch (x) { out.innerHTML = alertBox("error", "circle-alert", x.message).toString(); } };
   on(main, "click", "button[type=submit]", (e, b) => { mode = b.dataset.mode; });
   form.addEventListener("submit", async (e) => { e.preventDefault(); const c = form.code.value.trim(); if (!c) return; await busy(e.submitter, () => run(c, mode)); form.code.value = ""; form.code.focus(); });
+  // The camera never decides for you: it finds a code, pauses, and asks whether to check validity or to check the person in.
+  let holding = false;
+  const hold = async (code) => { holding = true; if (navigator.vibrate) navigator.vibrate(40);
+    out.innerHTML = html`<div class="card stack scan-found"><div><span class="muted">Ticket found</span><br><strong class="mono">${code}</strong></div>
+      <div class="cluster"><button class="btn" type="button" data-found="redeem">${icon("check", 16)} Check in</button><button class="btn btn--secondary" type="button" data-found="check">Check validity</button><button class="btn btn--ghost" type="button" data-found="skip">Scan another</button></div></div>`.toString();
+    out.dataset.code = code; };
+  on(main, "click", "[data-found]", async (e, b) => { const code = out.dataset.code, how = b.dataset.found;
+    if (how === "skip") { out.innerHTML = ""; holding = false; last = ""; return; }
+    await busy(b, () => run(code, how)); out.insertAdjacentHTML("beforeend", html`<p><button class="btn btn--secondary" type="button" data-found="skip">${icon("scan-line", 16)} Scan next ticket</button></p>`.toString()); });
   const stop = () => { clearInterval(timer); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; };
   onLeave(stop);
   on(main, "click", "[data-cam]", async (e, b) => {
     if (!("BarcodeDetector" in window)) return toast("This browser cannot scan from the camera. Type the code instead, or open this page in Chrome on Android.", "error");
     try { const det = new BarcodeDetector({ formats: ["qr_code"] }); stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
       const v = main.querySelector("#cam"); v.srcObject = stream; main.querySelector("#cam-box").hidden = false; await v.play(); b.disabled = true;
-      timer = setInterval(async () => { try { const f = await det.detect(v); const code = f[0] && f[0].rawValue; if (code && code !== last) { last = code; await run(code, "redeem"); setTimeout(() => { last = ""; }, 4000); } } catch { /* keep trying */ } }, 500);
+      timer = setInterval(async () => { try { const f = await det.detect(v); const code = f[0] && f[0].rawValue; if (!holding && code && code !== last) { last = code; await hold(code); } } catch { /* keep trying */ } }, 500);
     } catch { toast("The camera could not start. Allow camera access, or type the code.", "error"); } });
 }
 
