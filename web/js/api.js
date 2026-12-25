@@ -83,7 +83,7 @@ export async function ensureSession() {
   state.starting = true;
   try {
     const { error } = await sb.auth.signInAnonymously();
-    if (error) throw new ApiError("Buying without an account is not switched on yet. Please sign in or create an account to buy a ticket.", 400);
+    if (error) throw new ApiError(/anonymous|disabled|not enabled/i.test(error.message || "") ? "Buying without an account is not switched on yet. Please sign in or create an account to buy a ticket." : `Could not start your guest purchase: ${error.message || "unknown error"}. Please try again, or sign in to buy.`, 400);
     await loadMe();
   } finally { setTimeout(() => { state.starting = false; }, 500); }
 }

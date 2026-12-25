@@ -49,7 +49,7 @@ async function detail({ main, params }) {
       <div><p class="label" style="margin:0 0 .5rem">Your ticket will look like this</p><canvas id="sample" class="ticket-canvas" role="img" aria-label="Sample ticket"></canvas></div>
       <a class="cluster store-chip" href="#/store/${e.store.slug}">${storeMark(e.store.name, e.store.logo)}<strong>${e.store.name}</strong>${verifiedBadge(e.store.verified)}</a></div>
     <div class="detail__info"><h2 class="card__title" style="margin:0">Tickets</h2>
-      ${e.types.map((t) => html`<form class="card stack ticket-type" data-type="${t.id}"><div style="display:flex;justify-content:space-between;gap:1rem"><div><strong>${t.name}</strong>${t.admits > 1 ? html`<br><span class="muted">Admits ${t.admits} people</span>` : ""}</div><span class="price">${money(t.price)}</span></div>
+      ${e.types.map((t) => html`<form class="card stack ticket-type" data-type="${t.id}"><div style="display:flex;justify-content:space-between;gap:1rem"><div><strong>${t.name}</strong><br><span class="muted">${t.admits === 1 ? "Admits 1 person" : `Admits ${t.admits} people`}</span></div><span class="price">${money(t.price)}</span></div>
         ${!buyable ? "" : Number(t.available) === 0 ? html`<span class="badge badge--danger" style="width:fit-content">Sold out</span>`
           : html`<div class="cluster"><label class="label" for="q-${t.id}" style="margin:0">How many</label><select class="input" id="q-${t.id}" name="qty" style="max-width:6rem">${Array.from({ length: Math.min(10, Number(t.available)) }, (_, i) => html`<option>${i + 1}</option>`)}</select>${Number(t.available) <= 10 ? html`<span class="muted">${t.available} left</span>` : ""}</div>
             <div class="stack holders" data-admits="${t.admits}"></div>

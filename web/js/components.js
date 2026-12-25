@@ -31,8 +31,6 @@ export function header(route) {
     <nav class="nav" id="primary-nav" data-nav aria-label="Primary">
       <a class="nav__link" href="#/" ${raw(path === "/" ? 'aria-current="page"' : "")}>Home</a>
       <a class="nav__link" href="#/marketplace" ${raw(cur("/marketplace"))}>Marketplace</a>
-      <a class="nav__link" href="#/events" ${raw(cur("/events"))}>Tickets and events</a>
-      ${!me || me.role !== "seller" ? html`<a class="nav__link" href="#/sell" ${raw(cur("/sell"))}>Store owners</a>` : ""}
       ${me && me.role === "seller" ? html`<a class="nav__link" href="#/seller" ${raw(cur("/seller"))}>Seller dashboard</a>` : ""}
     </nav>
     <form class="header-search" role="search" data-search><label class="visually-hidden" for="header-q">Search listings</label>
