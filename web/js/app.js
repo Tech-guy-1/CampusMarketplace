@@ -69,6 +69,11 @@ const nav2 = (p) => { location.replace("#" + p); };
 const notFound = () => html`<div class="container page" style="max-width:36rem"><p class="eyebrow">Error 404</p><h1>Page not found</h1><p class="muted">That page does not exist or you do not have access to it.</p><a class="btn" href="#/">Back to home</a></div>`;
 
 // header behaviour (the header is redrawn on every page change, so events are delegated)
+// the phone menu closes when you tap outside it, tap a link in it, or change page
+const closeNav = () => { const n = $("[data-nav]"), t = $("[data-nav-toggle]"); if (n && n.classList.contains("is-open")) { n.classList.remove("is-open"); if (t) t.setAttribute("aria-expanded", "false"); } };
+document.addEventListener("click", (e) => { const n = $("[data-nav]"); if (!n || !n.classList.contains("is-open")) return; if (e.target.closest("[data-nav-toggle]")) return; if (!n.contains(e.target) || e.target.closest("a")) closeNav(); });
+window.addEventListener("hashchange", closeNav);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeNav(); });
 on(document, "click", "[data-nav-toggle]", (e, b) => { const n = $("[data-nav]"); const open = n.classList.toggle("is-open"); b.setAttribute("aria-expanded", String(open)); });
 on(document, "click", "[data-signout]", async () => { await signOut(); toast("You are signed out.", "success"); nav("/"); render(); });
 try { if (localStorage.getItem("navCollapsed") === "1") document.body.classList.add("nav-collapsed"); } catch (e) {}
