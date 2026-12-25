@@ -79,15 +79,17 @@ export const avatarOf = (me, size = 32) => me.avatar_id
 
 /** The menu a signed-in person sees. [path, label, icon, badge-key] */
 export function navItems(me) {
-  if (me.is_admin) return [["/manage", "Overview", "layout-dashboard"], ["/messages", "Messages", "messages-square", "m"], ["/manage/users", "Users", "users"], ["/manage/stores", "Stores", "store"],
-    ["/manage/products", "Products", "package"], ["/manage/events", "Events", "ticket"], ["/manage/boosts", "Boosts", "zap"], ["/manage/payments", "Payments", "credit-card"],
-    ["/manage/reports", "Reports", "flag"], ["/manage/audit", "Audit log", "scroll-text"], ["/profile", "Profile", "user"]];
-  const buy = [["/account", "Home", "house"], ["/marketplace", "Marketplace", "shopping-bag"], ["/messages", "Messages", "messages-square", "m"],
-    ["/account/orders", "My orders", "package"], ["/tickets", "My tickets", "ticket"], ["/account/saved", "Saved", "heart"], ["/account/notifications", "Notifications", "bell", "n"]];
-  if (me.role === "seller") return [["/seller", "Dashboard", "layout-dashboard"], ...buy.slice(1, 4), ["/seller", "Dashboard", "layout-dashboard"], ["/seller/products", "Products", "package-open"], ["/seller/orders", "Orders", "clipboard-list"],
-    ["/seller/events/new", "Create an event", "ticket"], ["/seller/scan", "Scan tickets", "scan-line"], ["/seller/boosts", "Boosts", "zap"], ["/seller/stats", "Statistics", "chart-column"], ["/seller/store", "Store settings", "settings"],
-    ["/account/orders", "My purchases", "shopping-cart"], ["/tickets", "My tickets", "ticket"], ["/account/saved", "Saved", "heart"], ["/account/notifications", "Notifications", "bell", "n"], ["/profile", "Profile", "user"]];
-  return [...buy, ["/sell", "Open a store", "store"], ["/profile", "Profile", "user"]];
+  if (me.is_admin) return [["/manage", "Overview", "layout-dashboard"], ["/messages", "Messages", "messages-square", "m"], ["/manage/users", "Users", "users", "", "Manage"], ["/manage/stores", "Stores", "store", "", "Manage"],
+    ["/manage/products", "Products", "package", "", "Manage"], ["/manage/events", "Events", "ticket", "", "Manage"], ["/manage/boosts", "Boosts", "zap", "", "Manage"], ["/manage/payments", "Payments", "credit-card", "", "Money and safety"],
+    ["/manage/reports", "Reports", "flag", "", "Money and safety"], ["/manage/audit", "Audit log", "scroll-text", "", "Money and safety"], ["/profile", "Profile", "user", "", "You"]];
+  const shop = "Shopping", you = "You";
+  if (me.role === "seller") return [["/seller", "Dashboard", "layout-dashboard"], ["/seller/products", "Products", "package-open", "", "Your store"], ["/seller/orders", "Orders", "clipboard-list", "", "Your store"],
+    ["/seller/events/new", "Create an event", "ticket", "", "Your store"], ["/seller/scan", "Scan tickets", "scan-line", "", "Your store"], ["/seller/boosts", "Boosts", "zap", "", "Your store"],
+    ["/seller/stats", "Statistics", "chart-column", "", "Your store"], ["/seller/store", "Store settings", "settings", "", "Your store"],
+    ["/marketplace", "Marketplace", "shopping-bag", "", shop], ["/account/orders", "My purchases", "shopping-cart", "", shop], ["/tickets", "My tickets", "ticket", "", shop], ["/account/saved", "Saved", "heart", "", shop],
+    ["/messages", "Messages", "messages-square", "m", you], ["/account/notifications", "Notifications", "bell", "n", you], ["/profile", "Profile", "user", "", you]];
+  return [["/account", "Home", "house"], ["/marketplace", "Marketplace", "shopping-bag", "", shop], ["/account/orders", "My orders", "package", "", shop], ["/tickets", "My tickets", "ticket", "", shop], ["/account/saved", "Saved", "heart", "", shop],
+    ["/messages", "Messages", "messages-square", "m", you], ["/account/notifications", "Notifications", "bell", "n", you], ["/sell", "Open a store", "store", "", you], ["/profile", "Profile", "user", "", you]];
 }
 const tabs = (me) => me.is_admin ? [["/manage", "Overview", "layout-dashboard"], ["/messages", "Messages", "messages-square", "m"], ["/manage/stores", "Stores", "store"]]
   : me.role === "seller" ? [["/seller", "Dashboard", "layout-dashboard"], ["/marketplace", "Marketplace", "shopping-bag"], ["/messages", "Messages", "messages-square", "m"]]
@@ -100,14 +102,14 @@ export function appNav(route) {
   const best = items.filter(([p]) => (p === "/" ? path === "/" : path === p || path.startsWith(p + "/"))).sort((a, b) => b[0].length - a[0].length)[0];
   const cur = (p) => (best && best[0] === p ? 'aria-current="page"' : "");
   const bdg = (k) => (k && badges[k] ? html`<span class="count-badge">${badges[k]}</span>` : "");
-  const link = ([p, l, i, k]) => html`<a class="appnav__link" href="#${p}" title="${l}" ${raw(cur(p))}>${icon(i, 18)}<span>${l}</span>${bdg(k)}</a>`;
+  const link = ([p, l, i, k, g], n, all) => html`${g && (n === 0 || all[n - 1][4] !== g) ? html`<p class="appnav__group">${g}</p>` : ""}<a class="appnav__link" href="#${p}" title="${l}" ${raw(cur(p))}>${icon(i, 18)}<span>${l}</span>${bdg(k)}</a>`;
   const seen = new Set();
   const list = items.filter(([p, l]) => !seen.has(p + l) && seen.add(p + l));
   const menuBadge = badges.n + (me.is_admin ? 0 : 0);
   return html`<aside class="appnav" id="appnav" aria-label="Main menu">
     <button class="appnav__toggle" type="button" data-side-toggle aria-label="Collapse or expand the menu" title="Collapse or expand the menu">${icon("menu", 20)}</button>
     <a class="appnav__brand" href="#${me.is_admin ? "/manage" : me.role === "seller" ? "/seller" : "/account"}"><img src="img/logo.svg" alt="" width="27" height="32"><span>${SITE_NAME}</span></a>
-    <nav class="appnav__list">${list.map(link)}</nav>
+    <nav class="appnav__list">${list.map((it, n) => link(it, n, list))}</nav>
     <a class="appnav__me" href="#/profile" ${raw(path === "/profile" ? 'aria-current="page"' : "")}>${avatarOf(me, 36)}<span><strong>${me.full_name || "Your profile"}</strong><small>${me.is_admin ? "Administrator" : me.role === "seller" ? "Store owner" : "Buyer"}</small></span></a>
   </aside><div class="appnav__scrim" data-menu-close></div>
   <nav class="tabbar" aria-label="Quick menu">${tabs(me).map(([p, l, i, k]) => html`<a class="tabbar__item" href="#${p}" ${raw(cur(p) || (p === "/" && path === "/" ? 'aria-current="page"' : ""))}>${icon(i, 22)}<span>${l}</span>${bdg(k)}</a>`)}

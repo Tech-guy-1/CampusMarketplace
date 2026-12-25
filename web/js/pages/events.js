@@ -49,26 +49,33 @@ async function detail({ main, params }) {
       <div><p class="label" style="margin:0 0 .5rem">Your ticket will look like this</p><canvas id="sample" class="ticket-canvas" role="img" aria-label="Sample ticket"></canvas></div>
       <a class="cluster store-chip" href="#/store/${e.store.slug}">${storeMark(e.store.name, e.store.logo)}<strong>${e.store.name}</strong>${verifiedBadge(e.store.verified)}</a></div>
     <div class="detail__info"><h2 class="card__title" style="margin:0">Tickets</h2>
-      ${e.types.map((t) => html`<form class="card stack ticket-type" data-type="${t.id}"><div style="display:flex;justify-content:space-between;gap:1rem"><div><strong>${t.name}</strong><br><span class="muted">${t.admits === 1 ? "Admits 1 person" : `Admits ${t.admits} people`}</span></div><span class="price">${money(t.price)}</span></div>
-        ${!buyable ? "" : Number(t.available) === 0 ? html`<span class="badge badge--danger" style="width:fit-content">Sold out</span>`
-          : html`<div class="cluster"><label class="label" for="q-${t.id}" style="margin:0">How many</label><select class="input" id="q-${t.id}" name="qty" style="max-width:6rem">${Array.from({ length: Math.min(10, Number(t.available)) }, (_, i) => html`<option>${i + 1}</option>`)}</select>${Number(t.available) <= 10 ? html`<span class="muted">${t.available} left</span>` : ""}</div>
-            <div class="stack holders" data-admits="${t.admits}"></div>
-            <button class="btn btn--block" type="submit">${icon("ticket", 16)} Continue to payment</button>`}</form>`)}
+      <form id="buy-form" class="stack" novalidate>
+        ${e.types.map((t) => html`<label class="card ticket-type ${buyable && Number(t.available) > 0 ? "ticket-type--pick" : ""}" style="display:flex;gap:.75rem;align-items:center;${buyable && Number(t.available) > 0 ? "cursor:pointer" : ""}">
+          ${buyable && Number(t.available) > 0 ? html`<input type="radio" name="type" value="${t.id}" data-admits="${t.admits}" required>` : ""}
+          <span style="flex:1"><strong>${t.name}</strong><br><span class="muted">${t.admits === 1 ? "Admits 1 person" : `Admits ${t.admits} people`}</span></span>
+          <span style="text-align:right"><span class="price">${money(t.price)}</span>${Number(t.available) === 0 ? html`<br><span class="badge badge--danger">Sold out</span>` : Number(t.available) <= 10 ? html`<br><span class="muted">${t.available} left</span>` : ""}</span></label>`)}
+        ${buyable ? html`<div class="stack holders" id="holders" hidden></div><p class="help" style="margin:0" id="pick-help">Choose a ticket to continue. One ticket per person.</p>
+          <button class="btn btn--block" type="submit" id="buy-btn" hidden>${icon("ticket", 16)} Continue to payment</button>` : ""}
+      </form>
       ${e.is_owner ? html`<p class="help" style="margin:0">This is your event. <a href="#/seller/events/${e.id}">Manage it</a>.</p>` : me && me.is_admin ? html`<p class="help" style="margin:0">Administrator accounts cannot buy tickets.</p>` : !onSale ? html`<p class="help" style="margin:0">Tickets are not on sale.</p>`
         : !me ? html`<p class="help" style="margin:0">You do not need an account to buy a ticket. You can also <a href="#/signin?next=${encodeURIComponent("/events/" + e.slug)}">sign in</a>.</p>` : ""}
       <p class="help" style="margin:0">Next you choose Airtel Money or TNM Mpamba and enter your number. You get a prompt on your phone, and your tickets appear as soon as the payment is confirmed. Tickets are non-refundable to the extent the law allows.</p></div></div></div></section>`;
   { const cheap = [...e.types].sort((a, b) => a.price - b.price)[0] || { name: "Ticket", price: 0, admits: 1 };
     drawTicket(main.querySelector("#sample"), { design: e.design, accent: e.accent, title: e.title, organiser: e.organiser, extra: e.extra, contact: e.contact, venue: e.venue, starts_at: e.starts_at, type: cheap.name, price: cheap.price, admits: cheap.admits, holder: "Your name", code: "SAMPLE000000", store: e.store.name, cover: e.cover, logo: e.logo }); }
-  // a name box for every person on every ticket: one for a single, two for a couple. The ticket shows "Name A & Name B".
-  const drawNames = (f) => { const box = f.querySelector(".holders"); if (!box) return; const n = Number(f.qty.value), k = Number(box.dataset.admits), keep = [...box.querySelectorAll("input")].map((i) => i.value);
-    box.innerHTML = Array.from({ length: n }, (_, i) => html`<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">${n > 1 ? `Ticket ${i + 1}: ` : ""}${k === 1 ? "Name to appear on the ticket" : "First names to appear on the ticket"}</legend>
-      <div class="cluster">${Array.from({ length: k }, (_, j) => html`<input class="input" name="h" data-t="${i}" maxlength="30" required autocomplete="off" placeholder="${k === 1 ? "e.g. Mary" : "First name " + (j + 1)}" value="${keep[i * k + j] || ""}" aria-label="Ticket ${i + 1} name ${j + 1}" style="flex:1;min-width:8rem">`)}</div></fieldset>`).toString(); };
-  main.querySelectorAll(".ticket-type").forEach((f) => { drawNames(f); const q = f.querySelector("[name=qty]"); if (q) q.addEventListener("change", () => drawNames(f)); });
-  on(main, "submit", ".ticket-type", async (ev, f) => { ev.preventDefault();
-    const k = Number(f.querySelector(".holders").dataset.admits), n = Number(f.qty.value), vals = [...f.querySelectorAll("input[name=h]")].map((i) => i.value.trim());
-    if (vals.some((v) => !v)) return toast("Enter the name for every ticket.", "error");
-    const holders = Array.from({ length: n }, (_, i) => vals.slice(i * k, i * k + k));
-    try { await busy(f.querySelector("button[type=submit]"), async () => { await ensureSession(); const r = await rpc("api_buy_tickets", { p_type: f.dataset.type, p_qty: n, p_holders: holders }); nav(`/pay/${r.payment}`); }); } catch (x) { toast(x.message, "error"); } });
+  // Pick a ticket, then enter the name(s) for it: one box for a single, two for a couple, as many as the organiser set. The ticket shows "Name A & Name B".
+  const form = main.querySelector("#buy-form");
+  if (form && buyable) {
+    const box = form.querySelector("#holders");
+    form.addEventListener("change", (ev) => { if (ev.target.name !== "type") return; const k = Number(ev.target.dataset.admits);
+      box.innerHTML = html`<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">${k === 1 ? "Name to appear on the ticket" : "First names to appear on the ticket"}</legend>
+        <div class="cluster">${Array.from({ length: k }, (_, j) => html`<input class="input" name="h" maxlength="30" required autocomplete="off" placeholder="${k === 1 ? "e.g. Mary" : "First name " + (j + 1)}" aria-label="Name ${j + 1}" style="flex:1;min-width:8rem">`)}</div></fieldset>`.toString();
+      box.hidden = false; form.querySelector("#buy-btn").hidden = false; form.querySelector("#pick-help").hidden = true; box.querySelector("input").focus(); });
+    form.addEventListener("submit", async (ev) => { ev.preventDefault();
+      const sel = form.querySelector("input[name=type]:checked"); if (!sel) return toast("Choose a ticket first.", "error");
+      const vals = [...form.querySelectorAll("input[name=h]")].map((i) => i.value.trim());
+      if (!vals.length || vals.some((v) => !v)) return toast("Enter the name for the ticket.", "error");
+      try { await busy(form.querySelector("#buy-btn"), async () => { await ensureSession(); const r = await rpc("api_buy_tickets", { p_type: sel.value, p_qty: 1, p_holders: [vals] }); nav(`/pay/${r.payment}`); }); } catch (x) { toast(x.message, "error"); } });
+  }
 }
 
 async function myTickets({ main }) {
