@@ -62,10 +62,12 @@ async function marketplace({ main, query }) {
     <div id="results" aria-live="polite"></div></div></div></div></section>`;
   const results = main.querySelector("#results"), form = main.querySelector("#filter-form");
   // Trending now is always the first thing on the page. Event tickets show when the Tickets and events category is open.
-  Promise.all([rpc("api_trending").catch(() => []), f.category === "tickets-and-events" ? rpc("api_events", { p_q: "", p_page: 1 }).catch(() => ({ items: [] })) : { items: [] }]).then(([tr, ev]) => {
+  // Event tickets show in the tickets category (whatever its address is).
+  const tixCat = cats.find((c) => /ticket|event/i.test(c.slug + " " + c.name)), isTix = (tixCat && f.category === tixCat.slug) || f.category === "tickets-and-events";
+  Promise.all([rpc("api_trending").catch(() => []), isTix ? rpc("api_events", { p_q: "", p_page: 1 }).catch(() => ({ items: [], failed: true })) : { items: [] }]).then(([tr, ev]) => {
     const host = main.querySelector("#top-host"); if (!host) return;
     host.innerHTML = (tr.length ? html`<section aria-labelledby="tr-h" class="stack" style="margin-bottom:var(--space-5)"><h2 id="tr-h" style="margin:0">Trending now 🔥</h2><div class="product-grid">${tr.map((p) => productCard(p))}</div></section>`.toString() : "")
-      + (ev.items.length ? html`<section aria-labelledby="ev-h" class="stack" style="margin-bottom:var(--space-5)"><div class="cluster" style="justify-content:space-between"><h2 id="ev-h" style="margin:0">Event tickets</h2><a href="#/events">See all events</a></div><div class="event-grid" style="margin-top:0">${ev.items.slice(0, 6).map(eventCard)}</div></section>`.toString() : "");
+      + (ev.items.length ? html`<section aria-labelledby="ev-h" class="stack" style="margin-bottom:var(--space-5)"><div class="cluster" style="justify-content:space-between"><h2 id="ev-h" style="margin:0">Event tickets</h2><a href="#/events">See all events</a></div><div class="event-grid" style="margin-top:0">${ev.items.map(eventCard)}</div></section>`.toString() : ev.failed ? html`<p class="muted">Event tickets could not load. Please refresh the page.</p>`.toString() : "");
   });
   const go = (extra = {}) => { const v = { ...formData(form), sort: f.sort, ...extra }; const qs = new URLSearchParams(Object.entries(v).filter(([, x]) => x !== "" && x != null && !(x === "newest") && !(x === 1))); qs.set("browse", "1"); nav("/marketplace?" + qs); };
   form.addEventListener("submit", (e) => { e.preventDefault(); go({ page: 1 }); });

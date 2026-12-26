@@ -1,7 +1,7 @@
 import { setTitle } from "../ui.js";
 // Administration. Every call is checked again by the database (is_admin), and every action needs a written reason and is audited.
 import { rpc, toast, on, nav, busy, formData, confirmDialog, money, dateTime, badge, label, html, raw, icon, empty, shell, table, card, pager, alertBox } from "./shared.js";
-import { toIso, toLocal } from "./events.js";
+import { toIso, toLocal, reportBody, CHANNELS } from "./events.js";
 
 const ITEMS = [["/manage", "Overview", "layout-dashboard"], ["/manage/users", "Users", "users"], ["/manage/stores", "Stores", "store"], ["/manage/products", "Products", "package"],
   ["/manage/boosts", "Boosts", "rocket"], ["/manage/payments", "Payments", "banknote"], ["/manage/reports", "Reports", "flag"], ["/manage/audit", "Audit log", "scroll-text"]];
@@ -77,10 +77,30 @@ async function events({ main, query, reload }) {
   const [r, sales] = await Promise.all([rpc("api_admin_events", { p_status: query.status || "", p_q: query.q || "", p_page: pg(query) }), rpc("api_admin_ticket_sales")]);
   page(main, "Events and tickets", "Ticket money is paid into the platform's PayChangu account, so each store's total below is what you owe that store.", "/manage/events", html`
     ${card("Ticket sales by store", sales.length ? table(["Store", "Owner", "Tickets sold", "Checked in", "Total collected"], sales.map((x) => html`<tr><td><a href="#/manage/stores/${x.store_id}">${x.store}</a></td><td>${x.owner}</td><td>${x.tickets}</td><td>${x.checked_in}</td><td><strong>${money(x.gross)}</strong></td></tr>`)) : html`<p class="muted" style="margin:0">No tickets sold yet.</p>`)}
-    ${filterBar("", query, ["draft", "published", "cancelled", "suspended"])}${r.items.length ? table(["Event", "Store", "Starts", "Status", "Sold", ""], r.items.map((e) => html`<tr><td><a href="#/events/${e.slug}">${e.title}</a></td><td>${e.store.name}</td><td>${dateTime(e.starts_at)}</td><td>${badge(e.status)}</td><td>${e.sold} of ${e.capacity}</td>
-      <td>${e.status === "suspended" ? html`<button class="btn btn--secondary btn--sm" data-a="restore" data-id="${e.id}">Restore</button>` : ["published", "draft"].includes(e.status) ? html`<button class="btn btn--secondary btn--sm" data-a="suspend" data-id="${e.id}">Suspend</button>` : ""} ${e.status !== "cancelled" ? html`<a class="btn btn--secondary btn--sm" href="#/manage/events/${e.id}/edit">Edit tickets</a>` : ""}</td></tr>`)) : empty("calendar", "No events", "Events appear when store owners create them.")}${pager(pg(query), pages(r.total), r.total, "event")}`);
+    ${filterBar("", query, ["draft", "published", "cancelled", "suspended"])}${r.items.length ? table(["Event", "Store", "Starts", "Status", "Sold", ""], r.items.map((e) => html`<tr><td><a href="#/events/${e.slug}">${e.title}</a></td><td>${e.store.name}</td><td>${dateTime(e.starts_at)}</td><td>${badge(e.status)}${e.ended ? html` <span class="badge">Ended</span>` : ""}${e.ended && e.paid ? html` <span class="badge badge--brand">Paid out</span>` : ""}</td><td>${e.sold} of ${e.capacity}</td>
+      <td>${e.status === "suspended" ? html`<button class="btn btn--secondary btn--sm" data-a="restore" data-id="${e.id}">Restore</button>` : ["published", "draft"].includes(e.status) ? html`<button class="btn btn--secondary btn--sm" data-a="suspend" data-id="${e.id}">Suspend</button>` : ""} ${e.ended ? html`<a class="btn btn--sm" href="#/manage/events/${e.id}/report">Report and payout</a>` : ""} ${e.status !== "cancelled" && !e.ended ? html`<a class="btn btn--secondary btn--sm" href="#/manage/events/${e.id}/edit">Edit tickets</a>` : ""}</td></tr>`)) : empty("calendar", "No events", "Events appear when store owners create them.")}${pager(pg(query), pages(r.total), r.total, "event")}`);
   wire(main, "/manage/events", query);
   on(main, "click", "[data-a]", (e, b) => act(`${label(b.dataset.a)} this event`, "Write the reason. The store owner is told.", label(b.dataset.a), "api_admin_event_action", { p_id: b.dataset.id, p_action: b.dataset.a }, reload));
+}
+
+async function eventReport({ main, params, reload }) {
+  const r = await rpc("api_admin_event_report", { p_id: params.id });
+  if (!r) { page(main, "Event not found", "", "/manage/events", html`<a class="btn" href="#/manage/events">Back</a>`); return; }
+  const form = r.payout || !r.ended ? "" : card("Mark as paid", html`<form class="payout-form" id="pay-form" novalidate>
+    <p class="help" style="margin:0">Pay ${r.store.name} <strong>${money(r.net)}</strong> from PayChangu first, then record it here. The store owner will see it as Received.</p>
+    <div class="field"><label class="label" for="reference">PayChangu reference</label><input class="input" id="reference" name="reference" maxlength="80" required></div>
+    <div class="field"><label class="label" for="channel">Sent by</label><select class="select" id="channel" name="channel">${Object.entries(CHANNELS).map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></div>
+    <div class="field"><label class="label" for="account" id="acct-label">Phone number</label><input class="input" id="account" name="account" inputmode="numeric" maxlength="30" required></div>
+    <div id="pay-error"></div><div><button class="btn" type="submit">Mark as paid</button></div></form>`);
+  page(main, r.title, `${r.store.name} (${r.store.owner}). ${r.ended ? "This event has ended." : "This event has not ended yet."}`, "/manage/events", html`<p><a href="#/manage/events">Back to events</a></p>${card("Event report", reportBody(r))}${form}`);
+  const f = main.querySelector("#pay-form"); if (!f) return;
+  const sync = () => { main.querySelector("#acct-label").textContent = f.channel.value === "bank_transfer" ? "Bank account number" : "Phone number"; };
+  f.channel.addEventListener("change", sync);
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); const d = formData(f), err = main.querySelector("#pay-error"); err.innerHTML = "";
+    if (!await confirmDialog({ title: "Mark as paid?", body: `This records ${money(r.net)} as sent. It cannot be undone.`, confirm: "Mark as paid", danger: false })) return;
+    try { await busy(f.querySelector("button"), () => rpc("api_admin_mark_event_paid", { p_id: r.id, p_reference: d.reference, p_channel: d.channel, p_account: d.account })); toast("Recorded as paid.", "success"); reload(); }
+    catch (x) { err.innerHTML = alertBox("error", "circle-alert", x.message); } });
 }
 
 async function editEvent({ main, params }) {
@@ -152,6 +172,6 @@ async function audit({ main, query }) {
 
 export function register(route) {
   route("/manage", overview, "admin"); route("/manage/users", users, "admin"); route("/manage/stores", stores, "admin"); route("/manage/stores/:id", store, "admin");
-  route("/manage/products", products, "admin"); route("/manage/events", events, "admin"); route("/manage/events/:id/edit", editEvent, "admin"); route("/manage/boosts", boosts, "admin"); route("/manage/payments", payments, "admin"); route("/manage/payments/:id", payment, "admin");
+  route("/manage/products", products, "admin"); route("/manage/events", events, "admin"); route("/manage/events/:id/edit", editEvent, "admin"); route("/manage/events/:id/report", eventReport, "admin"); route("/manage/boosts", boosts, "admin"); route("/manage/payments", payments, "admin"); route("/manage/payments/:id", payment, "admin");
   route("/manage/reports", reports, "admin"); route("/manage/audit", audit, "admin");
 }

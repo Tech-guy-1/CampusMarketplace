@@ -7,6 +7,18 @@ import { drawTicket, fromTicket, fileName, download, DESIGNS, ACCENTS, accentOf 
 import { activeStore } from "./seller.js";
 
 const colour = (e) => accentOf(e);
+// Event cards show the real ticket design. Each card holds an empty canvas that is drawn as soon as it appears on the page.
+const REG = new Map();
+const paintCards = () => document.querySelectorAll("canvas[data-ev]:not([data-done])").forEach((c) => {
+  const e = REG.get(c.dataset.ev); if (!e) return; c.dataset.done = "1";
+  drawTicket(c, { design: e.design, accent: e.accent, title: e.title, organiser: e.organiser, extra: e.extra, contact: e.contact, venue: e.venue, starts_at: e.starts_at, ends_at: e.ends_at, type: "Ticket", price: e.from_price || 0, admits: 1, holder: "Your name", code: "SAMPLE000000", store: e.store.name, cover: e.cover, logo: e.logo }).catch(() => {});
+});
+new MutationObserver(paintCards).observe(document.documentElement, { childList: true, subtree: true });
+export const CHANNELS = { mpamba: "TNM Mpamba", airtel_money: "Airtel Money", bank_transfer: "Bank transfer" };
+/** The money report for an event, the same for the store owner and the admin. */
+export const reportBody = (r) => html`<div class="stats"><div class="stat"><strong>${r.sold}</strong><span>Tickets sold</span></div><div class="stat"><strong>${r.checked_in}</strong><span>Checked in</span></div><div class="stat"><strong>${money(r.gross)}</strong><span>Ticket sales</span></div><div class="stat"><strong>${money(r.fee)}</strong><span>Platform fee (8%, PayChangu fee included)</span></div><div class="stat"><strong>${money(r.net)}</strong><span>${r.payout ? "Paid to the organiser" : "To be paid to the organiser"}</span></div></div>
+  ${r.payout ? html`<div class="alert alert--success" role="status"><div><strong>Received</strong><br>Paid ${dateTime(r.payout.paid_at)} by ${CHANNELS[r.payout.channel]} to ${r.payout.account}. Reference: ${r.payout.reference}</div></div>`
+    : r.ended ? html`<p class="muted" style="margin:0">The event has ended. Your payout is being prepared and will show here as Received with its reference once it is sent.</p>` : html`<p class="muted" style="margin:0">The payout is made after the event ends, within 7 days.</p>`}`;
 const TZ_OFFSET = "+02:00"; // Malawi has no daylight saving
 export const toIso = (v) => (v ? new Date(v + ":00" + TZ_OFFSET).toISOString() : null);
 export const toLocal = (iso) => (iso ? new Date(new Date(iso).getTime() + 2 * 3600e3).toISOString().slice(0, 16) : "");
@@ -21,10 +33,10 @@ export async function renderTickets(host, tickets) {
   host.querySelectorAll("[data-dl]").forEach((b) => b.addEventListener("click", () => { const i = Number(b.dataset.dl); download(canvases[i], fileName(fromTicket(tickets[i]))); }));
 }
 
-export const eventCard = (e) => html`<a class="event-card" href="#/events/${e.slug}"><div class="event-card__art" style="background:${colour(e)}">${e.cover ? html`<img src="${imgUrl(e.cover, true)}" alt="" loading="lazy" decoding="async">` : icon("ticket", 40)}</div>
+export const eventCard = (e) => { REG.set(e.slug, e); return html`<a class="event-card" href="#/events/${e.slug}"><canvas class="ticket-canvas event-card__ticket" data-ev="${e.slug}" role="img" aria-label="Ticket for ${e.title}"></canvas>
   <div class="event-card__body"><h3>${e.title}</h3><p class="muted" style="margin:0">${dateTime(e.starts_at)}</p><p class="muted" style="margin:0">${icon("map-pin", 12)} ${e.venue}</p>
   <span class="product-card__store">${e.store.name}${verifiedBadge(e.store.verified)}</span>
-  <div class="product-card__foot"><span class="price">${e.from_price != null ? "From " + money(e.from_price) : ""}</span>${Number(e.available) === 0 ? html`<span class="badge badge--danger">Sold out</span>` : html`<span class="btn btn--sm">${icon("ticket", 14)} Buy ticket</span>`}</div></div></a>`;
+  <div class="product-card__foot"><span class="price">${e.from_price != null ? "From " + money(e.from_price) : ""}</span>${Number(e.available) === 0 ? html`<span class="badge badge--danger">Sold out</span>` : html`<span class="btn btn--sm">${icon("ticket", 14)} Buy ticket</span>`}</div></div></a>`; };
 
 async function list({ main, query }) {
   setTitle("Events");
@@ -43,10 +55,9 @@ async function detail({ main, params }) {
   setTitle(e.title); const me = state.me, onSale = e.status === "published" && !e.ended;
   const buyable = onSale && !e.is_owner && !(me && me.is_admin);
   main.innerHTML = html`<section class="page"><div class="container"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="#/events">Events</a>${icon("chevron-right", 14)}<span aria-current="page">${e.title}</span></nav>
-  <div class="detail"><div class="stack"><div class="event-hero" style="background:${colour(e)}">${e.cover ? html`<img src="${imgUrl(e.cover)}" alt="${e.title}" fetchpriority="high" decoding="async">` : icon("ticket", 56)}</div>
+  <div class="detail"><div class="stack"><canvas id="sample" class="ticket-canvas" role="img" aria-label="Ticket for ${e.title}"></canvas>
       <div><h1 style="margin:0 0 .5rem">${e.title}</h1><div class="cluster"><span class="badge">${icon("calendar", 12)} ${dateTime(e.starts_at)}${e.ends_at ? " to " + dateTime(e.ends_at) : ""}</span><span class="badge">${icon("map-pin", 12)} ${e.venue}</span>${e.status !== "published" ? badge(e.status) : ""}${e.ended ? html`<span class="badge">Ended</span>` : ""}</div></div>
       ${e.description ? html`<p style="white-space:pre-line">${e.description}</p>` : ""}
-      <div><p class="label" style="margin:0 0 .5rem">Your ticket will look like this</p><canvas id="sample" class="ticket-canvas" role="img" aria-label="Sample ticket"></canvas></div>
       <a class="cluster store-chip" href="#/store/${e.store.slug}">${storeMark(e.store.name, e.store.logo)}<strong>${e.store.name}</strong>${verifiedBadge(e.store.verified)}</a></div>
     <div class="detail__info"><h2 class="card__title" style="margin:0">Tickets</h2>
       <form id="buy-form" class="stack" novalidate>
@@ -157,13 +168,14 @@ async function eventForm({ main, params }) {
 
 async function manage({ main, params, reload }) {
   const s = await activeStore(main); if (!s) return;
-  const e = await rpc("api_my_event", { p_id: params.id });
+  const [e, rep] = await Promise.all([rpc("api_my_event", { p_id: params.id }), rpc("api_my_event_report", { p_id: params.id }).catch(() => null)]);
   if (!e) { main.innerHTML = html`<div class="container page"><h1>Event not found</h1><a class="btn" href="#/seller/events">Back</a></div>`; return; }
   setTitle(e.title); const locked = ["cancelled", "suspended"].includes(e.status);
   const stat = (n, l) => html`<div class="stat"><strong>${n}</strong><span>${l}</span></div>`;
   main.innerHTML = shell(e.title, `${dateTime(e.starts_at)} at ${e.venue}`, [], "", html`
-    <div class="cluster">${badge(e.status)}${e.status === "published" ? html`<a href="#/events/${e.slug}">View public page</a>` : ""}${e.status === "suspended" ? html`<span class="muted">Suspended by the Campus Marketplace team. Check your messages.</span>` : ""}</div>
-    <div class="stats">${stat(e.sold, "Tickets sold")}${stat(e.capacity - e.sold, "Left to sell")}${stat(e.checked_in, "Checked in")}${stat(money(e.revenue), "Collected")}</div>
+    <div class="cluster">${badge(e.status)}${e.status === "published" ? html`<a href="#/events/${e.slug}">View public page</a>` : ""}${e.status === "suspended" ? html`<span class="muted">Suspended by the Campus Marketplace team. Check your messages.</span>` : ""}${rep && rep.ended ? html`<span class="badge">Ended</span>` : ""}</div>
+    ${rep ? card(rep.ended ? "Event report" : "Sales so far", reportBody(rep)) : ""}
+    <div class="stats">${stat(e.capacity - e.sold, "Left to sell")}</div>
     ${card("Ticket types", table(["Ticket", "Price", "Admits", "Sold", "Left", "Checked in"], e.types.map((t) => html`<tr><td>${t.name}</td><td>${money(t.price)}</td><td>${t.admits}</td><td>${t.sold} of ${t.quantity}</td><td>${t.available}</td><td>${t.checked_in}</td></tr>`)))}
     ${card("Latest tickets", e.recent.length ? table(["Name on ticket", "Ticket", "Price", "Checked in"], e.recent.map((r) => html`<tr><td>${r.buyer}</td><td>${r.type}</td><td>${money(r.amount)}</td><td>${r.checked_in_at ? dateTime(r.checked_in_at) : html`<span class="muted">Not yet</span>`}</td></tr>`)) : html`<p class="muted" style="margin:0">No purchases yet.</p>`)}
     ${locked ? "" : html`<div class="cluster"><a class="btn" href="#/seller/events/${e.id}/edit">${icon("pencil", 16)} Edit</a><a class="btn btn--secondary" href="#/seller/scan">${icon("scan-line", 16)} Scan tickets</a>
